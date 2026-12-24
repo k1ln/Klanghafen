@@ -106,7 +106,8 @@ function(hafen_add_plugin target)
         set(vst3 $<TARGET_BUNDLE_DIR:${target}_vst3>)
     else()
         set(clap $<TARGET_FILE:${target}_clap>)
-        set(vst3 $<TARGET_FILE_DIR:${target}_vst3>/../..)
+        # The bundle folder, two above the binary. The validator rejects "..".
+        set(vst3 $<PATH:GET_PARENT_PATH,$<PATH:GET_PARENT_PATH,$<TARGET_FILE_DIR:${target}_vst3>>>)
     endif()
     add_test(NAME clap_${target}
         COMMAND ${HAFEN_TOOLS}/clap-validator/clap-validator${CMAKE_EXECUTABLE_SUFFIX} validate ${clap})

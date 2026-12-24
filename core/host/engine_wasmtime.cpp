@@ -27,6 +27,9 @@ public:
         wasmtime_config_signals_based_traps_set(config, false);
         wasmtime_config_macos_use_mach_ports_set(config, false);
         wasmtime_config_max_wasm_stack_set(config, 128 * 1024); // audio threads have small stacks
+        // Compile on the calling thread. Wasmtime's compile threads outlive the plugin, and crash a
+        // Windows host that unloads the DLL. Modules are small.
+        wasmtime_config_parallel_compilation_set(config, false);
         engine_ = wasm_engine_new_with_config(config);
 
         if (!check(wasmtime_module_new(engine_, wasm, size, &module_), nullptr))
