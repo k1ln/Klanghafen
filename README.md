@@ -3,21 +3,22 @@
 The core for audio plugins. *Klanghafen* is German for "sound harbour". In code it is `hafen`.
 
 Plugin audio code is compiled to WebAssembly, so you can write it in C, C++, Rust, Zig,
-AssemblyScript, Nim or Faust. A plugin is a folder with two things:
+AssemblyScript, Nim, Faust, D or Go. A plugin is a folder with two things:
 
 - **plugin.json**: name, ids, audio buses and parameters
 - **the audio code**, which implements one short header: [core/hafen_dsp.h](core/hafen_dsp.h)
 
 The window comes for free, and can be replaced by your own HTML page.
 
-    python3 tools/setup.py        # downloads the compilers into build/tools
+    python3 tools/setup.py        # downloads the compilers into build/tools (about 800 MB)
     cmake -B build
     cmake --build build -j12
     ctest --test-dir build -j12
 
 You also need CMake, Node.js, and Rust with `rustup target add wasm32-unknown-unknown`.
 Linux takes Faust and the WebView from the distribution
-(`apt install faust libgtk-3-dev libgtkmm-3.0-dev libwebkit2gtk-4.1-dev`).
+(`apt install faust libgtk-3-dev libgtkmm-3.0-dev libwebkit2gtk-4.1-dev`). Windows needs 7-Zip for
+the setup script. To build only some languages: `-DHAFEN_LANGUAGES="c;rust"`.
 
 Plugins land in `build/plugins/`, as CLAP, VST3 and (on macOS) Audio Unit, plus a standalone app
 where it can be built (on macOS this needs full Xcode).
@@ -28,8 +29,8 @@ where it can be built (on macOS this needs full Xcode).
     ./hafen dev my-synth
 
 `new` puts a copy of a starter into `plugins/my-synth/`, with its own name and ids. The build
-finds every folder there. `--language` is one of `assemblyscript`, `c`, `cpp`, `faust`, `nim`,
-`rust` and `zig`; each has the same three starters in `languages/<name>/`:
+finds every folder there. `--language` is one of `assemblyscript`, `c`, `cpp`, `d`, `faust`, `go`,
+`nim`, `rust` and `zig`; each has the same three starters in `languages/<name>/`:
 
 | `--type` | What you get |
 |---|---|
@@ -42,6 +43,12 @@ All starters of a type pass the same audio test ([template_test.cpp](core/test/t
 Faust is a little different: [languages/faust/arch.c](languages/faust/arch.c) makes the plugin from
 the `.dsp`. `[id:N]` in a label is the parameter's id in plugin.json, and an instrument is one voice
 with `freq`, `gain` and `gate`.
+
+D is built as `betterC`: no garbage collector. Go is built by TinyGo, whose collector never frees
+memory, so allocate in package variables or `hafen_prepare`, never while audio runs. A Go package
+in a folder below your plugin is imported as `hafenplugin/<folder>`.
+
+Swift and C# are not supported.
 
 ## The examples
 
@@ -113,7 +120,7 @@ with the same page and `.wasm`, a sidechain signal and a keyboard; it is not a W
 
 ## Status
 
-- [x] Gain, sidechain compressor and synth in all seven languages, each type passing one test
+- [x] Gain, sidechain compressor and synth in all nine languages, each type passing one test
 - [x] `hafen new` and `hafen dev`
 - [x] CLAP, VST3, AUv2: validators pass on macOS
 - [x] Sidechain, several buses, surround, MIDI, note expression, sample accurate automation,

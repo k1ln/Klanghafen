@@ -1,6 +1,6 @@
 # Klanghafen: guide for AI agents (and people)
 
-Audio plugin framework. Plugin audio code is wasm, written in one of seven languages and run
+Audio plugin framework. Plugin audio code is wasm, written in one of nine languages and run
 by Wasmtime. CLAP is the core format; clap-wrapper makes VST3, AU and a standalone app from it.
 The UI is plain HTML in the system WebView (ui/).
 

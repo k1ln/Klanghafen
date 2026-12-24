@@ -1,0 +1,18 @@
+{
+  "name": "Hafen Sidechain go",
+  "id": "org.klanghafen.sidechain.go",
+  "file": "HafenSidechain_go",
+  "au_code": "ScGo",
+  "type": "effect",
+  "language": "go",
+  "source": "sidechain.go",
+  "inputs": [{ "name": "Input", "channels": 2 }, { "name": "Sidechain", "channels": 2 }],
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [
+    { "id": 0, "name": "Threshold", "min": -60, "max": 0, "default": -18, "unit": "dB" },
+    { "id": 1, "name": "Ratio", "min": 1, "max": 20, "default": 4, "unit": ": 1" },
+    { "id": 2, "name": "Attack", "min": 0.1, "max": 200, "default": 10, "unit": "ms" },
+    { "id": 3, "name": "Release", "min": 10, "max": 1000, "default": 100, "unit": "ms" },
+    { "id": 4, "name": "Key", "labels": ["Input", "Sidechain"] }
+  ]
+}

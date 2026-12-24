@@ -1,0 +1,15 @@
+{
+  "name": "Hafen Synth go",
+  "id": "org.klanghafen.synth.go",
+  "file": "HafenSynth_go",
+  "au_code": "SyGo",
+  "type": "instrument",
+  "language": "go",
+  "source": "synth.go",
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [
+    { "id": 0, "name": "Attack", "min": 1, "max": 1000, "default": 5, "unit": "ms" },
+    { "id": 1, "name": "Release", "min": 5, "max": 2000, "default": 100, "unit": "ms" },
+    { "id": 2, "name": "Level", "min": -60, "max": 0, "default": -12, "unit": "dB" }
+  ]
+}

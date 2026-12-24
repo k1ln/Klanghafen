@@ -15,7 +15,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(HAFEN_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 set(HAFEN_TOOLS ${CMAKE_SOURCE_DIR}/build/tools)
-set(HAFEN_LANGUAGES "c;cpp;rust;zig;assemblyscript;nim;faust" CACHE STRING
+set(HAFEN_LANGUAGES "c;cpp;rust;zig;assemblyscript;nim;faust;d;go" CACHE STRING
     "Languages whose plugins are built. Narrow it if you lack a compiler.")
 set(HAFEN_PLUGINS "" CACHE STRING
     "Plugin folders to build. Empty: the gains of languages/, and examples/ and plugins/.")

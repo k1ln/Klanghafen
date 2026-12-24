@@ -1,0 +1,12 @@
+{
+  "name": "Hafen Gain d",
+  "id": "org.klanghafen.gain.d",
+  "file": "HafenGain_d",
+  "au_code": "GnDl",
+  "type": "effect",
+  "language": "d",
+  "source": "gain.d",
+  "inputs": [{ "name": "Input", "channels": 2 }],
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [{ "id": 0, "name": "Gain", "min": -60, "max": 12, "default": 0, "unit": "dB" }]
+}
