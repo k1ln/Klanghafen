@@ -32,3 +32,7 @@ plus a standalone app where it can be built (on macOS this needs full Xcode).
 - Parameters are hard-coded to one gain.
 - Faust smoothers such as `si.smoo` fade in from zero after a restart.
 - iOS (AUv3) forbids generating code at run time, so it will need another way to run the wasm.
+
+## License
+
+MIT, see [LICENSE.md](LICENSE.md). The SDKs and runtimes the build downloads keep their own licenses.
