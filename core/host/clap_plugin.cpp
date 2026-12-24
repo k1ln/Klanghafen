@@ -321,7 +321,8 @@ ui::Callbacks uiCallbacks(const clap_plugin_t* p)
         if (op == "state") {
             std::string state = s.params.json();
             state.pop_back(); // the closing brace
-            return state + ",\"level\":" + s.page.level() + "}";
+            const std::string display = s.page.display();
+            return state + ",\"level\":" + s.page.level() + (display.empty() ? "" : ",\"display\":" + display) + "}";
         }
         const std::uint16_t type = op == "begin" ? CLAP_EVENT_PARAM_GESTURE_BEGIN
             : op == "set"                        ? CLAP_EVENT_PARAM_VALUE

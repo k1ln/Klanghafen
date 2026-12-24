@@ -42,6 +42,8 @@ const ready = (async () => {
 })();
 
 // The part of the audio graph that depends on plugin.json. Called again when it changes.
+let shown; // the module's values for its window
+
 function connect() {
     playing.splice(0).forEach(source => source?.stop());
     node?.disconnect();
@@ -51,7 +53,8 @@ function connect() {
         outputChannelCount: [Math.min(plugin.outputs[0].channels, 32)],
         processorOptions: { inputs: channels(plugin.inputs), outputs: channels(plugin.outputs) } });
     node.port.onmessage = ({ data }) => {
-        if (data.loaded) $('status').textContent = `Loaded build ${++loads}.`;
+        if (data.loaded) { $('status').textContent = `Loaded build ${++loads}.`; shown = undefined; }
+        if (data.display) shown = data.display;
         if (data.error) $('status').textContent = `DSP error: ${data.error}`;
     };
     node.connect(wet);
@@ -198,7 +201,7 @@ window.addEventListener('message', async ({ source: from, origin, data }) => {
         ? { name: plugin.name, instrument: plugin.type === 'instrument', params: plugin.params }
         : op.startsWith('preset')
             ? { factory: factory.map(p => p.name), user: [], canSave: false, ok: true }
-            : { values: plugin.params.map(p => values.get(p.id)), level: op === 'state' ? peaks() : undefined };
+            : { values: plugin.params.map(p => values.get(p.id)), level: op === 'state' ? peaks() : undefined, display: shown };
     from.postMessage(new TextEncoder().encode(`${id} ${JSON.stringify(result)}`).buffer, origin);
 });
 

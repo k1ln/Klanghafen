@@ -1,6 +1,6 @@
 // What a plugin window does besides parameters: it plays notes (hafen.note) and shows the level
-// (hafen.onLevel). The window writes on the main thread, the audio thread reads; the other way round
-// for the level.
+// (hafen.onLevel) and what the module has for it (hafen.onDisplay). The window writes on the main
+// thread, the audio thread reads; the other way round for level and display.
 #pragma once
 #include <algorithm>
 #include <array>
@@ -8,7 +8,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
+
+#include "hafen_dsp.h"
 
 namespace hafen {
 
@@ -69,7 +72,34 @@ public:
         return text;
     }
 
+    // Audio thread: the module's values for its window.
+    void show(const float* values)
+    {
+        for (int i = 0; i < HAFEN_DISPLAY_SLOTS; ++i)
+            display_[static_cast<std::size_t>(i)].store(values[i], std::memory_order_relaxed);
+        hasDisplay_.store(true, std::memory_order_release);
+    }
+
+    // Main thread: them as JSON "[..]", empty if the module has none.
+    std::string display() const
+    {
+        if (!hasDisplay_.load(std::memory_order_acquire))
+            return {};
+        std::string out = "[";
+        for (const auto& slot : display_) {
+            const float v = slot.load(std::memory_order_relaxed);
+            const long long n = std::isfinite(v) ? std::llround(std::clamp(v, -1.0e9f, 1.0e9f) * 10000.0) : 0;
+            char text[32]; // no locale in JSON
+            std::snprintf(text, sizeof text, "%s%lld.%04lld,", n < 0 ? "-" : "", std::llabs(n) / 10000, std::llabs(n) % 10000);
+            out += text;
+        }
+        out.back() = ']';
+        return out;
+    }
+
 private:
+    std::array<std::atomic<float>, HAFEN_DISPLAY_SLOTS> display_ {};
+    std::atomic<bool> hasDisplay_ { false };
     std::array<std::uint16_t, 256> queue_ {};
     std::atomic<unsigned> written_ { 0 }, read_ { 0 };
     std::array<bool, 128> held_ {}; // main thread only

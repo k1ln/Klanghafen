@@ -56,6 +56,7 @@ the [guide](docs/guide.md).
 | [Guide](docs/guide.md) | your own plugin, the editor, VS Code, presets, formats, signing |
 | [Sound library](docs/library.md) | the ready blocks, and how to chain them in your language |
 | [Window](docs/ui.md) | the ready controls, and your own design |
+| [From VibePlugin](docs/vibeplugin.md) | bring its plugins over with one command |
 | [For AI agents](CLAUDE.md) | how the code is laid out, and the rules |
 | [Status](docs/status.md) | what works, what was tried where, what is missing |
 | [Format limits](docs/formats.md) | what some plugin formats cannot do |

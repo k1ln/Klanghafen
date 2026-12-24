@@ -29,6 +29,9 @@
  *   hafen_latency() -> i32                Delay of the output in samples.
  *   hafen_tail() -> i32                   Samples of sound after the input or last note ends.
  *                                         HAFEN_INFINITE_TAIL: forever.
+ *   hafen_display() -> i32                Address of HAFEN_DISPLAY_SLOTS floats the module fills
+ *                                         for its window: step lights, meters, envelope dots. The
+ *                                         page gets them with hafen.onDisplay. Never reaches audio.
  *
  * Rules:
  *   - After hafen_prepare the host sends every parameter again, before the first process call.
@@ -43,6 +46,7 @@
 
 #define HAFEN_MAX_FRAMES 1024
 #define HAFEN_INFINITE_TAIL 0x7fffffff
+#define HAFEN_DISPLAY_SLOTS 16
 
 #define HAFEN_EXPRESSION_VOLUME 0     /* gain factor 0..4 */
 #define HAFEN_EXPRESSION_PAN 1        /* 0 left, 0.5 centre, 1 right */
@@ -84,6 +88,7 @@ void hafen_transport(double tempo, double beats, double seconds, int playing, in
 HAFEN_EXPORT("hafen_set_offline") void hafen_set_offline(int offline);
 HAFEN_EXPORT("hafen_latency") int hafen_latency(void);
 HAFEN_EXPORT("hafen_tail") int hafen_tail(void);
+HAFEN_EXPORT("hafen_display") float* hafen_display(void);
 
 #ifdef __wasm__
 void __wasm_call_ctors(void);

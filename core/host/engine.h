@@ -46,6 +46,8 @@ public:
     virtual bool setOffline(bool) { return true; }
     virtual int latency() { return 0; }
     virtual int tail() { return 0; }
+    // HAFEN_DISPLAY_SLOTS floats for the window. False without them.
+    virtual bool display(float*) { return false; }
 
 protected:
     // Flat channel numbers. nullptr if the module gave a bad address.

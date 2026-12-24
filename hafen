@@ -219,6 +219,47 @@ def new(options):
     say("before you share it, set your own id in plugin.json: hosts know the plugin by it")
 
 
+def import_vibeplugin(options):
+    """VibePlugin plugins into plugins/: their code and page stay as they are."""
+    import vibeplugin
+    into = Path(options.into).resolve() if options.into else ROOT / "plugins"
+    others = list(every_manifest())
+    files, ids = {m["file"].lower() for _, m in others}, {m["id"] for _, m in others}
+    codes = {m["au_code"] for _, m in others}
+    failed = False
+    for given in options.folders:
+        source = Path(given).resolve()
+        try:
+            plugin = vibeplugin.load(source)
+            name = str(plugin.get("name") or source.stem).strip()
+            file = re.sub(r"[^A-Za-z0-9]", "", name.title()) or "Plugin"
+            file = file if file[0].isalpha() else "P" + file
+            slug = re.sub(r"[^a-z0-9]+", "-", source.stem.lower()).strip("-") or file.lower()
+            folder = into / slug
+            if folder.exists():
+                raise ValueError(f"{folder} exists already")
+            title, number = name, 2  # two plugins of one name: the second is "Name 2"
+            while file.lower() in files or f"com.example.{file.lower()}" in ids:
+                file = re.sub(r"\d*$", "", file) + str(number) if number > 2 else file + "2"
+                name, number = f"{title} {number}", number + 1
+            plugin_id = f"com.example.{file.lower()}"
+            code = au_code(plugin_id, codes)
+            left_out = vibeplugin.convert(plugin, folder, name, file, plugin_id, code)
+            manifest.load(folder)
+        except (ValueError, OSError, KeyError) as error:
+            say(f"{given}: {error}")
+            failed = True
+            continue
+        files.add(file.lower())
+        ids.add(plugin_id)
+        codes.add(code)
+        say(f"imported {folder}")
+        for text in left_out:
+            say(f"  left out: {text}")
+    if failed:
+        sys.exit(1)
+
+
 def stop_with_stdin():
     """For the VS Code extension: it holds the other end of stdin, so this also ends when VS Code
     is killed. A build that runs is in the same process group and ends too."""
@@ -533,6 +574,10 @@ def main():
         command.add_argument("--once", action="store_true", help="build and exit, without installing or watching")
         command.add_argument("--stop-with-stdin", action="store_true", help=argparse.SUPPRESS)
         command.set_defaults(run=dev, open=word == "edit")
+    command = commands.add_parser("import", help="bring VibePlugin plugins into plugins/")
+    command.add_argument("folders", nargs="+", metavar="folder", help="a .vstai file, or a folder with one or with spec.json, assembly.ts, gui.html")
+    command.add_argument("--into", help="put them there instead of plugins/")
+    command.set_defaults(run=import_vibeplugin)
     command = commands.add_parser("check", help="build the wasm, run it and report, without a DAW")
     command.add_argument("plugin", help="as for dev")
     command.add_argument("--json", action="store_true", help="the report as JSON")

@@ -41,6 +41,7 @@ OPTIONAL = {
     "hafen_set_offline": ("void", "u32"),
     "hafen_latency": ("u32", ""),
     "hafen_tail": ("u32", ""),
+    "hafen_display": ("u32", ""),
 }
 
 # wasm2c's runtime includes headers that wasm does not have. It needs nothing from them here:

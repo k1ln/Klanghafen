@@ -42,6 +42,7 @@ Do not run `hafen dev` or `edit` to test: they run until stopped.
 | languages/NAME/ | language.cmake (how the language is built) and the starters gain/, sidechain/, synth/, pluck/, effects/ |
 | lib/ | The sound library, one copy per language (not Faust). docs/library.md lists the blocks: use them before writing your own |
 | tools/manifest.py | Reads plugin.json; writes the C++ header and the CMake values |
+| tools/vibeplugin.py | `hafen import`: a VibePlugin plugin into plugins/ (ui/vstai.js serves its page) |
 | core/host/ | clap_plugin.cpp (lifecycle, parameters, state), process.cpp (events, audio), ports.cpp (buses) |
 | core/host/engine*.cpp | Runs the module: Wasmtime, compiled in (WebCLAP), and native code for tests |
 | ui/ | The default plugin window: plain HTML. hafen.js is the only link to the plugin; kit.js has ready controls (docs/ui.md) |

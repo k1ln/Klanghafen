@@ -1,0 +1,58 @@
+/* Colour schemes for the controls of kit.js, from VibePlugin's designs. Link this after kit.css
+   and name one on the body:
+     <link rel="stylesheet" href="themes.css">  <body class="neon-cyberpunk">
+   They set colours and corners only, not the designs' textures and fonts. */
+body.bauhaus {
+  --bg: #f2efe9; --panel: #ffffff; --panel-2: #ffffff; --track: #e8e4db; --line: #111111; --line-2: #111111; --line-3: #111111; --ink: #111111; --ink-2: #111111; --muted: #6b6a64; --accent: #1d4e89; --ok: #1d4e89; --warn: #d62828; --radius: 0px; --accent-ink: #ffffff;
+}
+body.brutalist {
+  --bg: #ffffff; --panel: #ffffff; --panel-2: #e6e6e6; --track: #f0f0f0; --line: #000000; --line-2: #000000; --line-3: #000000; --ink: #000000; --ink-2: #000000; --muted: #555555; --accent: #000000; --ok: #000000; --warn: #ff0000; --radius: 0px; --accent-ink: #ffffff;
+}
+body.color-pop {
+  --bg: #ececec; --panel: #ffffff; --panel-2: #fbfbfb; --track: #f6f6f6; --line: rgba(0,0,0,.12); --line-2: rgba(0,0,0,.18); --line-3: rgba(0,0,0,.30); --ink: #1c1c1c; --ink-2: #6e6e6e; --muted: #9a9a9a; --accent: #ff5800; --ok: #00a85a; --warn: #e5342b; --radius: 9px; --accent-ink: #ffffff;
+}
+body.digital-fm {
+  --bg: #242427; --panel: #2c2d31; --panel-2: #414248; --track: #242427; --line: rgba(255,255,255,.07); --line-2: rgba(255,255,255,.14); --line-3: rgba(255,255,255,.28); --ink: #e9eaec; --ink-2: #aeb1b7; --muted: #6f737a; --accent: #4fd9b8; --ok: #4fd9b8; --warn: #e0584a; --radius: 2px; --accent-ink: #04201a;
+}
+body.glassmorphism {
+  --bg: #e6eaf6; --panel: rgba(255,255,255,.55); --panel-2: #ffffff; --track: rgba(255,255,255,.72); --line: rgba(108,124,170,.18); --line-2: rgba(108,124,170,.30); --line-3: rgba(108,124,170,.45); --ink: #2a3350; --ink-2: #5a6588; --muted: #8b93ad; --accent: #6c8cff; --ok: #5fd0a8; --warn: #ff7a9c; --radius: 12px; --accent-ink: #ffffff;
+}
+body.hardware-faceplate {
+  --bg: #120e0a; --panel: #201d19; --panel-2: #3a3126; --track: #120e0a; --line: rgba(233,229,216,.14); --line-2: rgba(233,229,216,.28); --line-3: rgba(233,229,216,.5); --ink: #efece1; --ink-2: #c9c5b6; --muted: #8a8574; --accent: #e8a33a; --ok: #6bff4a; --warn: #ff4b2b; --radius: 3px; --accent-ink: #190d02;
+}
+body.header-bars {
+  --bg: #1f1f1f; --panel: #2d2d2d; --panel-2: #474747; --track: #1f1f1f; --line: rgba(255,255,255,.09); --line-2: rgba(255,255,255,.17); --line-3: rgba(255,255,255,.32); --ink: #f0f0f0; --ink-2: #c9c9c9; --muted: #8d8d8d; --accent: #d02a22; --ok: #e8901a; --warn: #d02a22; --radius: 0px; --accent-ink: #ffffff;
+}
+body.hybrid-indigo {
+  --bg: #2c3038; --panel: #4b505b; --panel-2: #666c79; --track: #2c3038; --line: rgba(255,255,255,.10); --line-2: rgba(255,255,255,.18); --line-3: rgba(255,255,255,.34); --ink: #f1f3f6; --ink-2: #c1c6d0; --muted: #8d94a2; --accent: #4dc3f5; --ok: #5ad1a0; --warn: #ff6b6b; --radius: 4px; --accent-ink: #06202e;
+}
+body.minimal {
+  --bg: #171717; --panel: #1f1f1f; --panel-2: #2e2e2e; --track: #171717; --line: rgba(255,255,255,.06); --line-2: rgba(255,255,255,.11); --line-3: rgba(255,255,255,.20); --ink: #d7d7d9; --ink-2: #9a9b9e; --muted: #67696e; --accent: #c8923a; --ok: #5fae7e; --warn: #c75d52; --radius: 3px; --accent-ink: #1a1206;
+}
+body.modern-flagship {
+  --bg: #262a2d; --panel: #2c3035; --panel-2: #3b4046; --track: #262a2d; --line: rgba(255,255,255,.05); --line-2: rgba(255,255,255,.10); --line-3: rgba(255,255,255,.20); --ink: #d3d6d6; --ink-2: #9a9da3; --muted: #6c7075; --accent: #aa88ff; --ok: #1de9b6; --warn: #ff6b6b; --radius: 4px; --accent-ink: #15101f;
+}
+body.mono-flat {
+  --bg: #161616; --panel: #232323; --panel-2: #383838; --track: #161616; --line: rgba(255,255,255,.07); --line-2: rgba(255,255,255,.13); --line-3: rgba(255,255,255,.26); --ink: #e8e8e8; --ink-2: #a9a9a9; --muted: #6c6c6c; --accent: #e8643a; --ok: #43a048; --warn: #e8643a; --radius: 2px; --accent-ink: #ffffff;
+}
+body.neon-cyberpunk {
+  --bg: #0a0b12; --panel: #0c0e18; --panel-2: #161a28; --track: #0a0b12; --line: rgba(0,229,255,.14); --line-2: rgba(0,229,255,.30); --line-3: rgba(0,229,255,.55); --ink: #cfe9f2; --ink-2: #7da7b8; --muted: #51677a; --accent: #00e5ff; --ok: #aaff00; --warn: #ff3b5c; --radius: 3px; --accent-ink: #04121a;
+}
+body.pro-tool {
+  --bg: #0e1319; --panel: #141a22; --panel-2: #232d39; --track: #0e1319; --line: rgba(255,255,255,.05); --line-2: rgba(255,255,255,.09); --line-3: rgba(255,255,255,.18); --ink: #dfe5ec; --ink-2: #98a3b1; --muted: #64707f; --accent: #6fd8bd; --ok: #6fd8bd; --warn: #ff6b6b; --radius: 6px; --accent-ink: #06231c;
+}
+body.silver-rack {
+  --bg: #e4e7ea; --panel: #f2f4f6; --panel-2: #d2d7dc; --track: #e0e4e8; --line: rgba(20,30,40,.14); --line-2: rgba(20,30,40,.26); --line-3: rgba(20,30,40,.46); --ink: #15181c; --ink-2: #3c434b; --muted: #78818b; --accent: #2f7fe6; --ok: #2f7fe6; --warn: #e0442f; --radius: 3px; --accent-ink: #ffffff;
+}
+body.skeuomorphic {
+  --bg: #303338; --panel: #43464c; --panel-2: #5c6068; --track: #303338; --line: rgba(255,255,255,.08); --line-2: rgba(255,255,255,.13); --line-3: rgba(0,0,0,.5); --ink: #d8d3c8; --ink-2: #a39d90; --muted: #736d62; --accent: #ffb74d; --ok: #ffb74d; --warn: #cc2a1e; --radius: 4px; --accent-ink: #2a1c05;
+}
+body.terminal-phosphor {
+  --bg: #050805; --panel: #070d07; --panel-2: #102010; --track: #050805; --line: rgba(51,255,102,.14); --line-2: rgba(51,255,102,.32); --line-3: rgba(51,255,102,.6); --ink: #33ff66; --ink-2: #2bcf57; --muted: #1f7a3a; --accent: #33ff66; --ok: #33ff66; --warn: #ff5533; --radius: 0px; --accent-ink: #04120a;
+}
+body.vintage-analog {
+  --bg: #d9cdb4; --panel: #cdc0a4; --panel-2: #efe6d2; --track: #e6dcc6; --line: rgba(40,30,18,.28); --line-2: rgba(40,30,18,.42); --line-3: rgba(40,30,18,.6); --ink: #2a241d; --ink-2: #5e5444; --muted: #86795f; --accent: #b5532a; --ok: #6f7c3a; --warn: #cc2a1e; --radius: 3px; --accent-ink: #f3ead6;
+}
+body.wood-taupe {
+  --bg: #262626; --panel: #38383a; --panel-2: #55555a; --track: #262626; --line: rgba(255,255,255,.08); --line-2: rgba(255,255,255,.15); --line-3: rgba(255,255,255,.30); --ink: #ececec; --ink-2: #b9b6b0; --muted: #7d7a74; --accent: #4a8ad8; --ok: #e8d9a8; --warn: #d0442a; --radius: 5px; --accent-ink: #ffffff;
+}

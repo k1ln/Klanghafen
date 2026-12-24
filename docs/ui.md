@@ -65,6 +65,18 @@ Set the colours in your page, after `kit.css`:
 The variables are at the top of [ui/kit.css](../ui/kit.css). `<body class="light">` is the light
 theme. A file in your `ui/` folder with the same name as one in [ui/](../ui/) replaces it.
 
+### Ready colour schemes
+
+```html
+<link rel="stylesheet" href="themes.css">      <!-- after kit.css -->
+<body class="neon-cyberpunk">
+```
+
+`bauhaus`, `brutalist`, `color-pop`, `digital-fm`, `glassmorphism`, `hardware-faceplate`,
+`header-bars`, `hybrid-indigo`, `minimal`, `modern-flagship`, `mono-flat`, `neon-cyberpunk`,
+`pro-tool`, `silver-rack`, `skeuomorphic`, `terminal-phosphor`, `vintage-analog`, `wood-taupe`.
+They set colours and corners, from VibePlugin's designs.
+
 ## Your own controls
 
 [ui/hafen.js](../ui/hafen.js) is the only link between a page and its plugin. It works the same in
@@ -77,6 +89,11 @@ hafen.begin(id); hafen.end(id);                // around a drag: one gesture in 
 hafen.onChange((id, value) => ...);            // at the start, and whenever a value changes
 hafen.note(60, 0.8); hafen.note(60, 0);        // play a key of an instrument, and let it go
 hafen.onLevel(([left, right]) => ...);         // the output's peak, about 30 times a second
+hafen.onDisplay(values => ...);                // 16 numbers from the audio code, if it has hafen_display
 await hafen.presets();                         // { factory, user, canSave }
 hafen.loadPreset(name, user); hafen.savePreset(name); hafen.deletePreset(name);
 ```
+
+For step lights, meters or envelope dots, the audio code can export `hafen_display`, which returns
+the address of 16 floats it keeps up to date (see [core/hafen_dsp.h](../core/hafen_dsp.h)). LV2
+does not carry them.

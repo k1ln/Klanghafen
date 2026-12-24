@@ -9,6 +9,7 @@ enum { channels = 6, room = 64 };
 static float input[channels][HAFEN_MAX_FRAMES], output[channels][HAFEN_MAX_FRAMES];
 static int report, offline, playing;
 static int broken;
+static float shown[HAFEN_DISPLAY_SLOTS];
 static float gain = 1.0f;
 static double tempo, beats;
 static long long waiting[room], made[room];
@@ -55,6 +56,13 @@ void hafen_note_on(int id, int channel, int key, float velocity)
     echo(0x90, channel, key, velocity);
 }
 void hafen_note_off(int id, int channel, int key, float velocity) { (void) id; echo(0x80, channel, key, velocity); }
+
+float* hafen_display(void)
+{
+    shown[0] = 0.25f;
+    shown[15] = 42.0f;
+    return shown;
+}
 
 long long hafen_midi_out(int index) { return index < made_count ? made[index] : -1; }
 

@@ -25,6 +25,8 @@
       each matching the C version; Faust uses its own. Checked by measurements, not by ear
 - [x] Ready controls for the window, with keys and a level meter (all tried in Chrome; knob and
       notes tested in the macOS WebView; not yet tried in a DAW)
+- [x] `hafen import` for VibePlugin plugins: all 260 convert and compile, 258 play in `hafen check`
+  and two drum machines answer on the drum keys (one page tried in Chrome, none in a DAW)
 - [ ] A drag-and-drop window designer
 - [x] MIT license
 

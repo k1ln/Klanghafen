@@ -63,7 +63,7 @@ public:
             && optional(expression_, "hafen_note_expression", "iiiif:") && optional(midi_, "hafen_midi", "iii:")
             && optional(midiOut_, "hafen_midi_out", "i:I") && optional(transport_, "hafen_transport", "dddiii:")
             && optional(offline_, "hafen_set_offline", "i:") && optional(latency_, "hafen_latency", ":i")
-            && optional(tail_, "hafen_tail", ":i");
+            && optional(tail_, "hafen_tail", ":i") && optional(display_, "hafen_display", ":i");
     }
 
     bool prepare(float sampleRate, const Layout& layout) override
@@ -80,6 +80,11 @@ public:
             return false;
         inputs_ = static_cast<int>(in_.size());
         outputs_ = static_cast<int>(out_.size());
+        wasmtime_val_raw_t shown {};
+        hasDisplay_ = display_.present;
+        if (hasDisplay_ && !call(display_, &shown, 1))
+            return false;
+        displayAt_ = static_cast<std::uint32_t>(shown.i32);
         return true;
     }
 
@@ -146,6 +151,16 @@ public:
 
     int latency() override { return samples(latency_); }
     int tail() override { return samples(tail_); }
+
+    bool display(float* into) override
+    {
+        constexpr std::uint64_t bytes = sizeof(float) * HAFEN_DISPLAY_SLOTS;
+        if (!ok_ || !hasDisplay_ || displayAt_ % sizeof(float)
+            || std::uint64_t { displayAt_ } + bytes > wasmtime_memory_data_size(context_, &memory_))
+            return false;
+        std::memcpy(into, wasmtime_memory_data(context_, &memory_) + displayAt_, bytes);
+        return true;
+    }
 
 private:
     float* input(int channel) override { return pointer(in_[static_cast<std::size_t>(channel)]); }
@@ -291,7 +306,9 @@ private:
     wasmtime_instance_t instance_ {};
     wasmtime_memory_t memory_ {};
     Function prepare_, setParam_, process_, input_, output_, reset_, noteOn_, noteOff_, expression_,
-        midi_, midiOut_, transport_, offline_, latency_, tail_;
+        midi_, midiOut_, transport_, offline_, latency_, tail_, display_;
+    std::uint32_t displayAt_ = 0;
+    bool hasDisplay_ = false;
     std::vector<std::uint32_t> in_, out_;
     bool ok_ = true;
 };

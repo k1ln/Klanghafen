@@ -102,7 +102,8 @@ check(call(u32(clap_entry + 12), string('/plugin.wclap')) === 1, 'entry.init');
 const factory = call(u32(clap_entry + 20), string('clap.plugin-factory'));
 check(factory !== 0 && method(factory, 0, factory) === 1, 'one plugin');
 const descriptor = method(factory, 4, factory, 0);
-console.log(`plugin: ${text(u32(descriptor + 16))}`);
+const pluginName = text(u32(descriptor + 16));
+console.log(`plugin: ${pluginName}`);
 
 const frames = 256;
 function create() {
@@ -247,6 +248,10 @@ if (kind === 'gain') {
 } else {
     const peak = plugin.run(100);
     check(Number.isFinite(peak), `processes, peak ${peak.toFixed(4)}`);
+    post('8 state 0 0'); // the test plugin's hafen_display, as its page would get it
+    const shown = JSON.parse(sent.at(-1).slice(2)).display;
+    if (pluginName === 'Hafen Probe')
+        check(shown?.length === 16 && shown[0] === 0.25 && shown[15] === 42, `its page sees the module's values: ${shown}`);
 }
 
 process.exit(failures ? 1 : 0);

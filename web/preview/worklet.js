@@ -5,6 +5,7 @@ class HafenDsp extends AudioWorkletProcessor {
         this.layout = processorOptions; // channels of each input and output bus
         this.dsp = null;
         this.params = new Map();
+        this.blocks = 0;
         this.port.onmessage = ({ data }) => {
             if (data.wasm) this.load(data.wasm);
             else if (data.note) this.note(data.note);
@@ -48,6 +49,11 @@ class HafenDsp extends AudioWorkletProcessor {
                     }
                 });
                 this.dsp.hafen_process(frames);
+                // About 30 times a second: the module's values for its window.
+                if (this.dsp.hafen_display && (this.blocks = (this.blocks + 1) % 12) === 0) {
+                    const at = this.dsp.hafen_display() >>> 0;
+                    this.port.postMessage({ display: Array.from(new Float32Array(this.dsp.memory.buffer, at, 16)) });
+                }
                 for (let c = 0; c < output.length; c++) {
                     output[c].set(view(this.dsp.hafen_output(0, c)));
                     // As in the plugin: what is no number is silence.

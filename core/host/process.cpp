@@ -255,6 +255,9 @@ clap_process_status process(const clap_plugin_t* p, const clap_process_t* data)
     for (int c = 0; c < 2; ++c) // a mono output shows on both sides
         if (const float* channel = out[static_cast<std::size_t>(std::min(c, outChannels - 1))])
             s.page.measure(c, channel, data->frames_count);
+    float shown[HAFEN_DISPLAY_SLOTS];
+    if (!s.failed && s.engine->display(shown))
+        s.page.show(shown);
     if (!s.failed && (fresh || before != s.sent))
         measure(s);
     return s.failed ? CLAP_PROCESS_CONTINUE : CLAP_PROCESS_CONTINUE_IF_NOT_QUIET;
