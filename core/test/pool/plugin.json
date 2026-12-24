@@ -1,0 +1,13 @@
+{
+  "name": "Hafen Pool",
+  "id": "org.klanghafen.test.pool",
+  "file": "HafenPool",
+  "au_code": "Pol1",
+  "type": "effect",
+  "language": "c",
+  "source": "pool.c",
+  "inputs": [{ "name": "Input", "channels": 2 }],
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "pool": 8,
+  "params": [{ "id": 0, "name": "Level", "min": 0, "max": 2, "default": 1 }]
+}

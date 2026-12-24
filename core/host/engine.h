@@ -58,6 +58,7 @@ protected:
     int inputs_ = 0, outputs_ = 0; // channels, set by prepare()
 };
 
+std::unique_ptr<Engine> makeSilentEngine();                          // engine.cpp: plays nothing
 std::unique_ptr<Engine> makeNativeEngine();                          // engine_native.cpp
 std::unique_ptr<Engine> makeWasmtimeEngine(const std::uint8_t* wasm, std::size_t size); // engine_wasmtime.cpp
 std::unique_ptr<Engine> makeCompiledEngine();                        // engine_wasm2c.cpp

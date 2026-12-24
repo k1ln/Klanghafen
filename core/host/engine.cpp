@@ -30,4 +30,31 @@ bool Engine::process(const float* const* in, float* const* out, int offset, int 
     return true;
 }
 
+namespace {
+
+class Silent final : public Engine {
+public:
+    bool prepare(float, const Layout& layout) override
+    {
+        inputs_ = outputs_ = 0;
+        for (const int channels : layout.inputs)
+            inputs_ += channels;
+        for (const int channels : layout.outputs)
+            outputs_ += channels;
+        return true;
+    }
+    bool setParam(int, float) override { return true; }
+
+private:
+    float* input(int) override { return scratch_; }
+    float* output(int) override { return zeros_; }
+    bool run(int) override { return true; }
+
+    float scratch_[HAFEN_MAX_FRAMES] {}, zeros_[HAFEN_MAX_FRAMES] {};
+};
+
+} // namespace
+
+std::unique_ptr<Engine> makeSilentEngine() { return std::make_unique<Silent>(); }
+
 } // namespace hafen

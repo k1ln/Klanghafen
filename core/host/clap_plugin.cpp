@@ -17,6 +17,7 @@
 #include "files.h"
 #include "plugin.h"
 #include "presets.h"
+#include "streams.h"
 #ifdef __wasm__
 #include "webview.h"
 #endif
@@ -27,13 +28,21 @@ namespace {
 // --- parameters
 uint32_t paramCount(const clap_plugin_t*) { return Params::count; }
 
-bool paramInfo(const clap_plugin_t*, uint32_t index, clap_param_info_t* info)
+bool paramInfo(const clap_plugin_t* plugin, uint32_t index, clap_param_info_t* info)
 {
     if (index >= Params::count)
         return false;
     const auto& p = manifest::params[index];
     *info = {};
     info->id = p.id;
+    if (manifest::pool) { // 0..1 for the host; the loaded code says what it means
+        const auto& slot = self(plugin).loaded.slots[index];
+        info->flags = CLAP_PARAM_IS_AUTOMATABLE;
+        std::snprintf(info->name, sizeof info->name, "%s", slot.used ? slot.name.c_str() : p.name);
+        info->max_value = 1;
+        info->default_value = slot.used ? pool::host({ true, slot.stepped, slot.min, slot.max }, slot.def) : 0;
+        return true;
+    }
     info->flags = CLAP_PARAM_IS_AUTOMATABLE | (p.stepped ? CLAP_PARAM_IS_STEPPED : 0);
     std::snprintf(info->name, sizeof info->name, "%s", p.name);
     info->min_value = p.min;
@@ -51,11 +60,13 @@ bool paramValue(const clap_plugin_t* plugin, clap_id id, double* out)
     return true;
 }
 
-bool paramText(const clap_plugin_t*, clap_id id, double value, char* out, uint32_t size)
+bool paramText(const clap_plugin_t* plugin, clap_id id, double value, char* out, uint32_t size)
 {
     const int i = Params::indexOf(id);
     if (i < 0)
         return false;
+    if (manifest::pool)
+        return pool::text(self(plugin), static_cast<std::size_t>(i), value, out, size);
     const auto& p = manifest::params[static_cast<std::size_t>(i)];
     if (p.labels) {
         const auto n = std::llround(std::clamp(value, p.min, p.max) - p.min);
@@ -66,11 +77,13 @@ bool paramText(const clap_plugin_t*, clap_id id, double value, char* out, uint32
     return true;
 }
 
-bool paramFromText(const clap_plugin_t*, clap_id id, const char* text, double* out)
+bool paramFromText(const clap_plugin_t* plugin, clap_id id, const char* text, double* out)
 {
     const int i = Params::indexOf(id);
     if (i < 0)
         return false;
+    if (manifest::pool)
+        return pool::fromText(self(plugin), static_cast<std::size_t>(i), text, out);
     const auto& p = manifest::params[static_cast<std::size_t>(i)];
     for (int n = 0; p.labels && n <= static_cast<int>(p.max - p.min); ++n)
         if (!std::strcmp(text, p.labels[n])) {
@@ -103,30 +116,6 @@ struct Entry {
     float value;
 };
 
-// Hosts may move fewer bytes per call than asked for.
-bool writeAll(const clap_ostream_t* stream, const void* data, size_t size)
-{
-    for (auto* at = static_cast<const char*>(data); size > 0;) {
-        const int64_t n = stream->write(stream, at, size);
-        if (n <= 0)
-            return false;
-        at += n;
-        size -= static_cast<size_t>(n);
-    }
-    return true;
-}
-bool readAll(const clap_istream_t* stream, void* data, size_t size)
-{
-    for (auto* at = static_cast<char*>(data); size > 0;) {
-        const int64_t n = stream->read(stream, at, size);
-        if (n <= 0)
-            return false;
-        at += n;
-        size -= static_cast<size_t>(n);
-    }
-    return true;
-}
-
 bool stateSave(const clap_plugin_t* plugin, const clap_ostream_t* stream)
 {
     const std::uint32_t count = Params::count;
@@ -137,7 +126,7 @@ bool stateSave(const clap_plugin_t* plugin, const clap_ostream_t* stream)
         if (!writeAll(stream, &entry, sizeof entry))
             return false;
     }
-    return true;
+    return !manifest::pool || pool::save(self(plugin), stream);
 }
 
 // Parameters the state does not have keep their default; ids the plugin lost are skipped.
@@ -156,6 +145,12 @@ bool stateLoad(const clap_plugin_t* plugin, const clap_istream_t* stream)
             return false;
 
     Plugin& s = self(plugin);
+    if (manifest::pool) {
+        std::vector<std::pair<std::uint32_t, float>> values;
+        for (const auto& entry : entries)
+            values.emplace_back(entry.id, entry.value);
+        return pool::load(s, stream, values);
+    }
     for (std::size_t i = 0; i < Params::count; ++i)
         s.params.set(i, manifest::params[i].def);
     for (const auto& entry : entries)
@@ -197,15 +192,20 @@ bool activate(const clap_plugin_t* p, double sampleRate, uint32_t, uint32_t)
     s.reloader = std::make_unique<Reloader>(HAFEN_DEV_WASM, rate, layout());
     s.engine = s.reloader->first();
 #endif
+    if (manifest::pool && !s.loaded.wasm.empty()) { // the code of this project
+        s.engine = pool::build(s, rate);
+        if (!s.engine) { // silence, and the project keeps it
+            s.engine = makeSilentEngine();
+            s.engine->prepare(rate, layout());
+        }
+    }
     if (!s.engine) { // the module built into the plugin
-#ifdef __wasm__
-        s.engine = makeCompiledEngine();
-#else
-        s.engine = makeWasmtimeEngine(dsp_wasm, sizeof dsp_wasm);
-#endif
+        s.engine = makeBuiltinEngine();
         if (!s.engine || !s.engine->prepare(rate, layout()))
             return false;
     }
+    if (manifest::pool)
+        pool::activated(s);
     // clap-wrapper's AAX connects only the main buses, but still passes a pointer for the others,
     // which leads nowhere. So under AAX they are treated as unconnected.
     const auto* wrapper = static_cast<const clap_wrapper_host_information_t*>(
@@ -232,6 +232,8 @@ void deactivate(const clap_plugin_t* p)
 #ifdef HAFEN_DEV_WASM
     self(p).reloader.reset();
 #endif
+    if (manifest::pool)
+        pool::deactivated(self(p));
     self(p).engine.reset();
 }
 bool startProcessing(const clap_plugin_t*) { return true; }
@@ -267,7 +269,11 @@ const void* extension(const clap_plugin_t*, const char* id)
         return &presets::loadExtension;
     return nullptr;
 }
-void onMainThread(const clap_plugin_t*) {}
+void onMainThread(const clap_plugin_t* p)
+{
+    if (manifest::pool)
+        pool::collect(self(p));
+}
 
 // --- factory
 const char* const features[] {
@@ -291,6 +297,8 @@ const clap_plugin_t* create(const clap_plugin_factory_t*, const clap_host_t* hos
         return nullptr;
     auto* p = new Plugin;
     p->host = host;
+    if (manifest::pool)
+        pool::init(*p);
     p->clap = { &descriptor, p, init, destroy, activate, deactivate, startProcessing,
                 stopProcessing, reset, process, extension, onMainThread };
     return &p->clap;
@@ -298,6 +306,24 @@ const clap_plugin_t* create(const clap_plugin_factory_t*, const clap_host_t* hos
 const clap_plugin_factory_t factory { pluginCount, pluginDescriptor, create };
 
 } // namespace
+
+std::unique_ptr<Engine> makeBuiltinEngine()
+{
+#ifdef __wasm__
+    return makeCompiledEngine();
+#else
+    return makeWasmtimeEngine(dsp_wasm, sizeof dsp_wasm);
+#endif
+}
+
+std::unique_ptr<Engine> makeLoadedEngine([[maybe_unused]] const std::uint8_t* wasm, [[maybe_unused]] std::size_t size)
+{
+#ifdef __wasm__
+    return nullptr; // a WebCLAP cannot compile code
+#else
+    return makeWasmtimeEngine(wasm, size);
+#endif
+}
 
 Gui& guiOf(const clap_plugin_t* p) { return self(p).gui; }
 
@@ -309,6 +335,16 @@ ui::Callbacks uiCallbacks(const clap_plugin_t* p)
     // note played in the window, or something about presets.
     callbacks.call = [p](const std::string& op, int id, double value, const std::string& text) -> std::string {
         Plugin& s = self(p);
+        if (op.rfind("preset", 0) != 0 && op != "note" && manifest::pool) {
+            std::string answer;
+            if (pool::fromPage(s, op, id, value, text, answer)) {
+                if (op == "state") {
+                    const std::string display = s.page.display();
+                    answer += ",\"level\":" + s.page.level() + (display.empty() ? "" : ",\"display\":" + display) + "}";
+                }
+                return answer;
+            }
+        }
         if (op == "params")
             return manifest::paramsJson;
         if (op.rfind("preset", 0) == 0)

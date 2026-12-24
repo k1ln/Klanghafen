@@ -181,6 +181,8 @@ Answer page(Params& params, const std::string& op, bool user, const std::string&
 std::string fromPage(const clap_plugin_t* plugin, const std::string& op, bool user, const std::string& name)
 {
     Plugin& s = self(plugin);
+    if (manifest::pool) // the parameters belong to the loaded code: the app saves its own sounds
+        return R"({"factory":[],"user":[],"canSave":false,"ok":false})";
     const Answer answer = page(s.params, op, user, name);
     if (answer.factory >= 0)
         announce(s, static_cast<std::size_t>(answer.factory));

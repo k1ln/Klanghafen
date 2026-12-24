@@ -110,7 +110,7 @@ function(hafen_plugin_folder dir starter)
     endif()
     hafen_add_plugin(${PLUGIN_FILE} WASM ${DSP_WASM} WASM_TARGET wasm_${PLUGIN_FILE}
         ID "${PLUGIN_ID}" NAME "${PLUGIN_NAME}" AU_CODE ${PLUGIN_AU_CODE} AU_TYPE ${PLUGIN_AU_TYPE}
-        DIR ${dir} GENERATED ${gen})
+        DIR ${dir} GENERATED ${gen} POOL ${PLUGIN_POOL})
     file(APPEND ${CMAKE_BINARY_DIR}/au_plugins.txt "${PLUGIN_AU_TYPE} ${PLUGIN_AU_CODE}\n") # for auval
 endfunction()
 
@@ -131,7 +131,7 @@ file(WRITE ${CMAKE_BINARY_DIR}/au_plugins.txt "")
 set(_folders ${HAFEN_PLUGINS})
 set(_starters "")
 if(NOT _folders)
-    hafen_find_plugins(_folders languages/*/gain examples/* plugins/* core/test/probe)
+    hafen_find_plugins(_folders languages/*/gain examples/* plugins/* core/test/probe core/test/pool)
     hafen_find_plugins(_starters languages/*/sidechain languages/*/synth languages/*/pluck languages/*/effects)
 endif()
 foreach(_folder IN LISTS _folders)
@@ -198,6 +198,12 @@ if(HAFEN_LV2 AND NOT HAFEN_DEV)
 endif()
 
 # The built plugins, loaded as a DAW would and given audio and events.
+if(TARGET HafenPool_clap) # and a second module, to load into the one with a pool
+    set(_other ${CMAKE_BINARY_DIR}/dsp/pool_other.wasm)
+    add_custom_command(OUTPUT ${_other} DEPENDS ${_test}/pool_other/other.c ${HAFEN_ROOT}/core/hafen_dsp.h
+        COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -o ${_other} ${_test}/pool_other/other.c VERBATIM)
+    add_custom_target(wasm_pool_other ALL DEPENDS ${_other})
+endif()
 add_executable(plugin_test ${HAFEN_ROOT}/core/test/plugin_test.cpp)
 target_include_directories(plugin_test PRIVATE ${choc_SOURCE_DIR} ${clap_wrapper_SOURCE_DIR}/include)
 target_link_libraries(plugin_test PRIVATE clap ${CMAKE_DL_LIBS})
@@ -210,3 +216,19 @@ foreach(_case "HafenGain_c:gain" "HafenCompressor:compressor" "HafenSynth:synth"
         add_test(NAME plugin_${_scenario} COMMAND plugin_test $<TARGET_FILE:${_target}_clap> ${_scenario})
     endif()
 endforeach()
+if(TARGET HafenPool_clap)
+    add_dependencies(plugin_test HafenPool_clap wasm_pool_other)
+    add_test(NAME plugin_pool COMMAND plugin_test $<TARGET_FILE:HafenPool_clap> pool ${_other})
+    # The same from the plugin's own window, in a real WebView. Linux needs a display (xvfb-run).
+    add_executable(pool_ui_test ${HAFEN_ROOT}/core/test/pool_ui_test.cpp)
+    target_include_directories(pool_ui_test PRIVATE ${choc_SOURCE_DIR})
+    target_link_libraries(pool_ui_test PRIVATE clap ${CMAKE_DL_LIBS})
+    if(APPLE)
+        target_link_libraries(pool_ui_test PRIVATE "-framework Cocoa" "-framework WebKit")
+    elseif(UNIX)
+        target_link_libraries(pool_ui_test PRIVATE PkgConfig::HAFEN_GTK PkgConfig::HAFEN_WEBKIT)
+    endif()
+    add_dependencies(pool_ui_test HafenPool_clap)
+    add_test(NAME pool_window COMMAND pool_ui_test $<TARGET_FILE:HafenPool_clap>)
+    set_tests_properties(pool_window PROPERTIES TIMEOUT 200)
+endif()

@@ -177,8 +177,17 @@ void sendParams(Plugin& s)
 {
     for (std::size_t i = 0; i < Params::count && !s.failed; ++i) {
         const float value = s.params.get(i);
-        if (value != s.sent[i])
-            s.failed = !s.engine->setParam(static_cast<int>(manifest::params[i].id), s.sent[i] = value);
+        if (value == s.sent[i])
+            continue;
+        s.sent[i] = value;
+        float plain = value;
+        if (manifest::pool) { // 0..1 to what the loaded code takes
+            const auto& range = s.loaded.ranges[i];
+            if (!range.used)
+                continue;
+            plain = static_cast<float>(pool::real(range, value));
+        }
+        s.failed = !s.engine->setParam(static_cast<int>(manifest::params[i].id), plain);
     }
 }
 
@@ -187,7 +196,7 @@ clap_process_status process(const clap_plugin_t* p, const clap_process_t* data)
     const FlushDenormals flushDenormals;
     Plugin& s = self(p);
     s.params.toHost(data->out_events);
-    bool fresh = false;
+    bool fresh = manifest::pool && pool::take(s); // new code from the window or the project
 #ifdef HAFEN_DEV_WASM
     if (s.reloader && s.reloader->take(s.engine)) {
         fresh = true;
@@ -196,6 +205,11 @@ clap_process_status process(const clap_plugin_t* p, const clap_process_t* data)
         s.sentOffline = false;
     }
 #endif
+    if (manifest::pool && fresh) {
+        s.failed = false; // a new module gets a new chance
+        s.sent.fill(std::numeric_limits<float>::quiet_NaN()); // differs from any value: send all
+        s.sentOffline = false;
+    }
     if (!s.failed && s.offline != s.sentOffline)
         s.failed = !s.engine->setOffline(s.sentOffline = s.offline);
 

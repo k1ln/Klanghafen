@@ -47,9 +47,10 @@ if(APPLE)
 endif()
 
 # hafen_add_plugin(<target> WASM <file> WASM_TARGET <target> ID <clap id> NAME <name> AU_CODE <4 chars>
-#                  AU_TYPE <aufx|aumf|aumu> DIR <plugin folder> GENERATED <folder with plugin_manifest.h>)
+#                  AU_TYPE <aufx|aumf|aumu> DIR <plugin folder> GENERATED <folder with plugin_manifest.h>
+#                  [POOL <n>]) n > 0: replaceable code; CLAP, VST3, AU and AAX only
 function(hafen_add_plugin target)
-    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "WASM;WASM_TARGET;ID;NAME;AU_CODE;AU_TYPE;DIR;GENERATED" "")
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "WASM;WASM_TARGET;ID;NAME;AU_CODE;AU_TYPE;DIR;GENERATED;POOL" "")
 
     # The module is compiled into the binary: a .clap on Windows and Linux is a single file.
     set(gen ${ARG_GENERATED})
@@ -59,7 +60,7 @@ function(hafen_add_plugin target)
 
     set(host ${HAFEN_ROOT}/core/host)
     add_library(${target}_impl STATIC ${host}/clap_plugin.cpp ${host}/process.cpp ${host}/ports.cpp ${host}/gui.cpp
-        ${host}/presets.cpp ${host}/user_presets.cpp ${gen}/dsp_wasm.h)
+        ${host}/presets.cpp ${host}/user_presets.cpp ${host}/pool.cpp ${gen}/dsp_wasm.h)
     hafen_ui_files(${target}_impl ${ARG_DIR} ${gen})
     if(MSVC) # names in plugin.json may be any language
         target_compile_options(${target}_impl PRIVATE /utf-8)
@@ -131,7 +132,7 @@ function(hafen_add_plugin target)
         target_link_options(${target}_vst3 PRIVATE "-Wl,-u,ModuleEntry" "-Wl,-u,ModuleExit")
     endif()
 
-    if(HAFEN_WCLAP AND NOT HAFEN_DEV) # "hafen dev" has its own browser preview
+    if(HAFEN_WCLAP AND NOT HAFEN_DEV AND NOT ARG_POOL) # "hafen dev" has its own browser preview
         set(wclap ${CMAKE_BINARY_DIR}/plugins/WCLAP/${target}.wclap)
         file(GLOB sources CONFIGURE_DEPENDS ${host}/*.cpp ${host}/*.h ${HAFEN_ROOT}/core/ui/files.* ${HAFEN_ROOT}/core/*.h)
         add_custom_command(OUTPUT ${wclap}/module.wasm ${wclap}.tar.gz
@@ -156,7 +157,7 @@ function(hafen_add_plugin target)
         endif()
     endif()
 
-    if(HAFEN_LV2 AND NOT HAFEN_DEV)
+    if(HAFEN_LV2 AND NOT HAFEN_DEV AND NOT ARG_POOL)
         hafen_add_lv2(${target} ${ARG_DIR} ${gen})
     endif()
 

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Hafen Pool</title>
+<script src="hafen.js"></script>
+<script>
+// What pool_ui_test checks: the page hands the plugin new code, sets a value in the new range and
+// keeps a text in the project. The module is core/test/pool_other/other.c:
+//   zig cc -target wasm32-freestanding -Oz -nostdlib -s -Wl,--no-entry -Wl,-z,stack-size=1024
+//       -I core core/test/pool_other/other.c, then base64
+const code = Uint8Array.from(atob('AGFzbQEAAAABFARgAX0AYAJ/fwF/YAJ/fQBgAX8AAwYFAAEBAgMEBQFwAQEBBQMBAAEGBwF/AUGACAsHWQYGbWVtb3J5AgANaGFmZW5fcHJlcGFyZQAAC2hhZmVuX2lucHV0AAEMaGFmZW5fb3V0cHV0AAIPaGFmZW5fc2V0X3BhcmFtAAMNaGFmZW5fcHJvY2VzcwAECtIBBQIACw4AIAFBDHRBgIiAgABqCw4AIAFBDHRBgMiAgABqCysBAX9BgIiBgAAhAgJAAkACQCAADgIBAAILQYSIgYAAIQILIAIgATgCAAsLggEDAX8CfQJ/QQAhAUEAKgKEiIGAACECQQAqAoCIgYAAIQNBASEEA0ACQCAAQQFIDQAgAUEMdCEFIAAhAQNAIAVBgMiAgABqIAVBgIiAgABqKgIAIAOUIAKSOAIAIAVBBGohBSABQX9qIgENAAsLQQEhASAEQQFxIQVBACEEIAUNAAsL'), c => c.charCodeAt(0));
+hafen.onCode(async () => {
+    const { params } = await hafen.info();
+    if (params[0].name !== 'Drive') return;
+    hafen.set(1, 0.5);
+    hafen.setDocument('made by the page\n"ü"');
+});
+hafen.load(code, [
+    { id: 0, name: 'Drive', min: 0, max: 4, default: 2, unit: 'x' },
+    { id: 1, name: 'Offset', min: -1, max: 1, default: 0 },
+]);
+</script>

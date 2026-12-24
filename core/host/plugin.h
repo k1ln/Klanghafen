@@ -15,6 +15,7 @@
 #include "gui.h"
 #include "page.h"
 #include "params.h"
+#include "pool.h"
 #ifdef HAFEN_DEV_WASM
 #include "reload.h"
 #endif
@@ -40,6 +41,7 @@ struct Plugin {
 #endif
     Params params;
     Page page; // notes played in the window, levels shown there
+    pool::State loaded; // plugins with a pool: the code that can be replaced
     Gui gui;
 
     std::atomic<bool> offline { false };
@@ -57,6 +59,11 @@ struct Plugin {
 inline Plugin& self(const clap_plugin_t* p) { return *static_cast<Plugin*>(p->plugin_data); }
 
 Layout layout();
+
+// clap_plugin.cpp: the module built into the plugin, and one handed over at run time. Neither is
+// prepared yet. nullptr if it cannot be run.
+std::unique_ptr<Engine> makeBuiltinEngine();
+std::unique_ptr<Engine> makeLoadedEngine(const std::uint8_t* wasm, std::size_t size);
 
 // process.cpp
 clap_process_status process(const clap_plugin_t* plugin, const clap_process_t* data);

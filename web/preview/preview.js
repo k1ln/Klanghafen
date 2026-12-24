@@ -197,7 +197,9 @@ window.addEventListener('message', async ({ source: from, origin, data }) => {
             const wanted = preset.values[p.name] ?? p.default ?? 0;
             set(p.id, typeof wanted === 'string' ? p.labels.indexOf(wanted) : wanted);
         }
-    const result = op === 'params'
+    const result = op === 'load' || op.startsWith('document') // replaceable code: only in the plugin
+        ? { ok: false, document: '' }
+        : op === 'params'
         ? { name: plugin.name, instrument: plugin.type === 'instrument', params: plugin.params }
         : op.startsWith('preset')
             ? { factory: factory.map(p => p.name), user: [], canSave: false, ok: true }

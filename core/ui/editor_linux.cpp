@@ -150,8 +150,9 @@ private:
             const auto n = ::read(socket_, chunk, sizeof chunk);
             if (n <= 0)
                 return;
+            const auto seen = buffer.size(); // a line can be megabytes of sound code: search only what is new
             buffer.append(chunk, static_cast<std::size_t>(n));
-            for (auto end = buffer.find('\n'); end != std::string::npos; end = buffer.find('\n')) {
+            for (auto end = buffer.find('\n', seen); end != std::string::npos; end = buffer.find('\n')) {
                 answer(buffer.substr(0, end));
                 buffer.erase(0, end + 1);
             }

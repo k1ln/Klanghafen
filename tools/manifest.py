@@ -72,11 +72,21 @@ def load(folder):
     if m["type"] == "effect" and not m["inputs"]:
         fail('an effect needs "inputs"')
 
+    # "pool": the host sees this many parameters from 0 to 1, and the audio code can be replaced
+    # while the plugin runs. "params" are those of the code built in.
+    pool = m.setdefault("pool", 0)
+    if not isinstance(pool, int) or not 0 <= pool <= 128:
+        fail('"pool" must be 1..128')
+    if pool and m.get("presets"):
+        fail('a plugin with a "pool" has no presets: its parameters come from the loaded code')
+
     ids = set()
     params = m.setdefault("params", [])
     for p in params:
         if not isinstance(p.get("id"), int) or p["id"] < 0 or p["id"] in ids or not p.get("name"):
             fail('each parameter needs a "name" and its own "id" (0, 1, 2 ...)')
+        if pool and p["id"] >= pool:
+            fail(f'{p["name"]}: with a "pool" of {pool}, ids go up to {pool - 1}')
         ids.add(p["id"])
         labels = p.get("labels")
         if labels is not None:  # a choice: the value is the label's number
@@ -153,11 +163,23 @@ def header(m):
         entries = "".join(f"\n    Bus {{ {c(b['name'])}, {b['channels']} }}," for b in m[side])
         lines.append(f"inline constexpr std::array<Bus, {len(m[side])}> {side} {{{{{entries} }}}};")
 
+    lines.append(f"inline constexpr int pool = {m['pool']};")
+    host_params = m["params"]
+    if m["pool"]:
+        host_params = [{"id": i, "name": f"Param {i + 1}", "min": 0, "max": 1, "default": 0}
+                       for i in range(m["pool"])]
+    # The built-in code's parameters, as core/host/pool.h describes them.
+    text = "".join(
+        "\t".join([str(p["id"]), repr(float(p["min"])), repr(float(p["max"])), repr(float(p["default"])),
+                   "1" if p.get("steps") else "0", p["name"], p.get("unit", ""), "|".join(p.get("labels") or [])]) + "\n"
+        for p in m["params"]) if m["pool"] else ""
+    lines.append(f'inline constexpr const char* builtin = R"hafen({text})hafen";')
+
     lines += ["", "struct Param {", "    std::uint32_t id;", "    const char* name;",
               "    double min, max, def;", "    const char* unit;", "    bool stepped;",
               "    const char* const* labels; // nullptr unless the parameter is a choice", "};"]
     entries = []
-    for p in m["params"]:
+    for p in host_params:
         labels = "nullptr"
         if p.get("labels"):
             labels = f"labels{p['id']}"
@@ -189,7 +211,7 @@ def cmake(m):
     values = {
         "ID": m["id"], "NAME": m["name"], "FILE": m["file"], "AU_CODE": m["au_code"], "AU_TYPE": au_type,
         "TYPE": m["type"], "LANGUAGE": m["language"], "SOURCE": m["source"],
-        "IN_CHANNELS": ",".join(str(b["channels"]) for b in m["inputs"]) or "0",
+        "POOL": m["pool"], "IN_CHANNELS": ",".join(str(b["channels"]) for b in m["inputs"]) or "0",
         "OUT_CHANNELS": ",".join(str(b["channels"]) for b in m["outputs"]),
     }
     return "".join(f"set(PLUGIN_{key} [==[{value}]==])\n" for key, value in values.items())

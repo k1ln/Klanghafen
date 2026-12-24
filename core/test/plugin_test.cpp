@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -439,10 +441,119 @@ void probe(const clap_plugin_factory_t* factory)
 
 } // namespace
 
+namespace {
+
+// A stream over a string, for state.
+struct Bytes {
+    std::string data;
+    std::size_t at = 0;
+
+    void add(const void* from, std::size_t size) { data.append(static_cast<const char*>(from), size); }
+    void chunk(const std::string& bytes)
+    {
+        const auto length = static_cast<std::uint32_t>(bytes.size());
+        add(&length, sizeof length);
+        data += bytes;
+    }
+};
+
+bool save(const Plugin& p, Bytes& into)
+{
+    const clap_ostream_t stream { &into, [](const clap_ostream_t* s, const void* data, std::uint64_t size) {
+        const auto n = std::min<std::uint64_t>(size, 1000); // hosts may take less than asked for
+        static_cast<Bytes*>(s->ctx)->add(data, n);
+        return static_cast<std::int64_t>(n);
+    } };
+    return p.extension<clap_plugin_state_t>(CLAP_EXT_STATE)->save(p.plugin, &stream);
+}
+
+bool load(const Plugin& p, Bytes from)
+{
+    const clap_istream_t stream { &from, [](const clap_istream_t* s, void* data, std::uint64_t size) {
+        auto& bytes = *static_cast<Bytes*>(s->ctx);
+        const auto n = std::min<std::uint64_t>({ size, 1000, bytes.data.size() - bytes.at });
+        std::memcpy(data, bytes.data.data() + bytes.at, n);
+        bytes.at += n;
+        return static_cast<std::int64_t>(n);
+    } };
+    return p.extension<clap_plugin_state_t>(CLAP_EXT_STATE)->load(p.plugin, &stream);
+}
+
+// A project of the pool plugin: two values, a description, a module and the app's text.
+Bytes project(const std::string& module, float drive, float offset)
+{
+    Bytes out;
+    out.data = "HFN2";
+    const std::uint32_t count = 2;
+    out.add(&count, sizeof count);
+    for (std::uint32_t id = 0; id < count; ++id) {
+        const float value = id ? offset : drive;
+        out.add(&id, sizeof id);
+        out.add(&value, sizeof value);
+    }
+    out.data += "CODE";
+    out.chunk("0\t0\t4\t2\t0\tDrive\tx\t\n1\t-1\t1\t0\t0\tOffset\t\t\n");
+    out.chunk(module);
+    out.chunk("the app's own text");
+    return out;
+}
+
+// Code that is replaced while the plugin runs.
+void pool(const clap_plugin_factory_t* factory, const char* other)
+{
+    std::ifstream file(other, std::ios::binary);
+    const std::string module { std::istreambuf_iterator<char>(file), {} };
+    check(!module.empty(), "has a second module to load");
+
+    Plugin p(factory);
+    check(p.ok, "starts");
+    const auto* params = p.extension<clap_plugin_params_t>(CLAP_EXT_PARAMS);
+    const auto name = [&](const Plugin& of, std::uint32_t index) {
+        clap_param_info_t info {};
+        params->get_info(of.plugin, index, &info);
+        return std::string(info.name);
+    };
+    const auto shown = [&](const Plugin& of, clap_id id) {
+        char text[64] {};
+        params->value_to_text(of.plugin, id, of.value(id), text, sizeof text);
+        return std::string(text);
+    };
+    const std::vector<std::vector<float>> in { { 0.25f, 0.25f } };
+    check(params->count(p.plugin) == 8 && name(p, 0) == "Level" && name(p, 1) == "Param 2", "the host sees the pool");
+    check(p.value(0) == 0.5 && shown(p, 0) == "1.00", "the built-in code's default, as 0..1");
+    check(p.run(64, in, 2).audio[0][63] == 0.25f, "and the built-in code plays");
+
+    // While it runs: drive 0.75 of 0..4 is 3, offset 0.75 of -1..1 is 0.5.
+    check(load(p, project(module, 0.75f, 0.75f)), "loads a project with other code");
+    check(name(p, 0) == "Drive" && name(p, 1) == "Offset" && shown(p, 0) == "3.00 x", "the knobs are the new code's");
+    check(near(p.run(64, in, 2).audio[0][63], 0.25 * 3 + 0.5, 1e-6), "and it plays, with its own ranges");
+    check(near(p.run(64, in, 2, { param(0, 0, 0.25) }).audio[1][63], 0.25 * 1 + 0.5, 1e-6), "automation is 0..1");
+    double value = 0;
+    check(params->text_to_value(p.plugin, 0, "2", &value) && value == 0.5, "typed values are in the code's range");
+
+    Bytes saved;
+    check(save(p, saved) && saved.data.find("the app's own text") != std::string::npos, "saves the project");
+    Plugin q(factory);
+    check(load(q, saved) && name(q, 0) == "Drive", "a new instance opens it");
+    check(near(q.run(64, in, 2).audio[0][63], 0.25 * 1 + 0.5, 1e-6), "and sounds the same");
+    q.deactivate();
+    check(q.activate() && near(q.run(64, in, 2).audio[0][63], 0.75, 1e-6), "also after a restart");
+
+    // Code that cannot run: silence, and the project still has it.
+    check(load(p, project("no module", 0.5f, 0.5f)), "takes a project with broken code");
+    const Output broken = p.run(64, in, 2);
+    check(broken.audio[0][63] == 0 && broken.audio[1][63] == 0, "which is silent");
+    Bytes kept;
+    check(save(p, kept) && kept.data.find("no module") != std::string::npos, "and is not lost");
+    check(load(p, saved) && near(p.run(64, in, 2).audio[0][63], 0.75, 1e-6), "good code plays again");
+}
+
+} // namespace
+
 int main(int argc, char** argv)
 {
-    if (argc != 3) {
-        std::fprintf(stderr, "usage: %s <plugin.clap> <gain|compressor|synth|probe>\n", argv[0]);
+    if (argc < 3) {
+        std::fprintf(stderr, "usage: %s <plugin.clap> <gain|compressor|synth|probe|pool> [module for pool]\n", argv[0]);
         return 2;
     }
     choc::file::DynamicLibrary library(argv[1]);
@@ -457,6 +568,7 @@ int main(int argc, char** argv)
     else if (scenario == "compressor") { compressor(factory); presets(entry, factory); aax(factory); }
     else if (scenario == "synth") synth(factory);
     else if (scenario == "probe") probe(factory);
+    else if (scenario == "pool" && argc > 3) pool(factory, argv[3]);
     else return 2;
     entry->deinit();
     return failures ? 1 : 0;
