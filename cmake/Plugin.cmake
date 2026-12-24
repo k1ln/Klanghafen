@@ -7,7 +7,7 @@
 if(APPLE)
     set(CMAKE_MODULE_LINKER_FLAGS_RELEASE "-Wl,-dead_strip -Wl,-x")
 elseif(UNIX)
-    set(CMAKE_MODULE_LINKER_FLAGS_RELEASE "-Wl,--gc-sections -Wl,-s -Wl,--exclude-libs,ALL")
+    set(CMAKE_MODULE_LINKER_FLAGS_RELEASE "-Wl,--gc-sections -Wl,-s -Wl,--exclude-libs,libwasmtime.a")
 endif()
 
 # Wasmtime, linked statically so a plugin is self-contained.
@@ -98,6 +98,11 @@ function(hafen_add_plugin target)
         add_test(NAME au_plist_${target}
             COMMAND plutil -extract AudioComponents.0.subtype raw ${plist})
         set_tests_properties(au_plist_${target} PROPERTIES PASS_REGULAR_EXPRESSION "^${ARG_AU_CODE}")
+    endif()
+
+    # Nothing refers to the entry points in the VST3 SDK's static library, so ask for them.
+    if(UNIX AND NOT APPLE)
+        target_link_options(${target}_vst3 PRIVATE "-Wl,-u,ModuleEntry" "-Wl,-u,ModuleExit")
     endif()
 
     # Both official validators, as tests.
