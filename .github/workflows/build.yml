@@ -52,6 +52,9 @@ jobs:
       - name: Test and validate (CLAP, VST3)
         run: ctest --test-dir build -C Release -j 4 --output-on-failure
 
+      - name: Development build (hot reload)
+        run: python hafen dev c --once
+
       - name: Validate Audio Units
         if: runner.os == 'macOS'
         run: |

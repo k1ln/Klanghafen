@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Klanghafen's developer command.
+
+    ./hafen dev c             (Windows: python hafen dev c)
+
+Builds a development plugin for one language, then rebuilds its wasm whenever a source file
+changes. A DAW and the browser preview pick up each new build while they run.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+BUILD = ROOT / "build-dev"  # apart from build/, so a release never contains the reloader
+EXE = ".exe" if os.name == "nt" else ""
+
+
+def say(message):
+    print(f"hafen: {message}", flush=True)
+
+
+def cmake(*args, quiet=True):
+    result = subprocess.run(["cmake", *map(str, args)], capture_output=quiet, text=True,
+                            errors="replace")
+    if result.returncode and quiet:
+        print(result.stdout[-6000:], result.stderr[-6000:], sep="\n", flush=True)
+    return result.returncode == 0
+
+
+def build(*targets):
+    return cmake("--build", BUILD, "--config", "Release", "--parallel", os.cpu_count() or 4,
+                 "--target", *targets)
+
+
+def configure(language):
+    args = ["-S", ROOT, "-B", BUILD, "-DHAFEN_DEV=ON", f"-DHAFEN_LANGUAGES={language}"]
+    # Reuse the SDKs a normal build already downloaded.
+    for name in ("clap", "vst3sdk", "audiounitsdk", "clap_wrapper"):
+        source = ROOT / "build" / "_deps" / f"{name}-src"
+        if source.is_dir():
+            args.append(f"-DFETCHCONTENT_SOURCE_DIR_{name.upper()}={source.as_posix()}")
+    return cmake(*args)
+
+
+def publish(language):
+    """Hands a successful build to the running plugins. They never see a half-written file."""
+    live = BUILD / "live" / f"{language}.wasm"
+    live.parent.mkdir(parents=True, exist_ok=True)
+    part = live.with_suffix(".part")
+    shutil.copyfile(BUILD / "dsp" / f"{language}.wasm", part)
+    for _ in range(50):
+        try:
+            os.replace(part, live)
+            return
+        except PermissionError:  # Windows: somebody is reading the file
+            time.sleep(0.05)
+    say(f"could not replace {live}")
+
+
+def clap_folder():
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Audio/Plug-Ins/CLAP"
+    if os.name == "nt":
+        return Path(os.environ["LOCALAPPDATA"]) / "Programs/Common/CLAP"
+    return Path.home() / ".clap"
+
+
+def install(language):
+    """Puts the development plugin where DAWs look for CLAP plugins."""
+    name = f"HafenGain_{language}.clap"
+    built = next(iter(sorted((BUILD / "plugins").rglob(name))), None)
+    if built is None:
+        say(f"no {name} in {BUILD / 'plugins'}, not installed")
+        return
+    target = clap_folder() / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if os.name == "nt":  # links need administrator rights
+            shutil.copy2(built, target)
+        else:
+            if target.is_symlink():
+                target.unlink()
+            elif target.exists():
+                say(f"{target} exists and is not a link made by hafen: left alone")
+                return
+            target.symlink_to(built)
+    except OSError as error:
+        say(f"cannot install {target}: {error} (is it open in a DAW?)")
+        return
+    say(f"installed {target}. If your DAW does not list it, rescan plugins once.")
+
+
+def serve(language, port):
+    """The browser preview: web/preview plus the current wasm. Reachable from this computer only."""
+    live = BUILD / "live" / f"{language}.wasm"
+
+    class Handler(SimpleHTTPRequestHandler):
+        extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(ROOT / "web" / "preview"), **kwargs)
+
+        def do_GET(self):
+            path = self.path.split("?")[0]
+            if path == "/version":
+                self.reply(str(live.stat().st_mtime_ns).encode(), "text/plain")
+            elif path == "/dsp.wasm":
+                self.reply(live.read_bytes(), "application/wasm")
+            else:
+                super().do_GET()
+
+        def reply(self, body, kind):
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def end_headers(self):
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    except OSError as error:
+        say(f"no browser preview, port {port}: {error}. Use --port.")
+        return
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    say(f"browser preview: http://127.0.0.1:{port}")
+
+
+def sources(language):
+    """What a change is looked for in, with the time of each file."""
+    folder = ROOT / "languages" / language
+    files = [ROOT / "core" / "hafen_dsp.h"]
+    for at, folders, names in os.walk(folder):
+        folders[:] = [f for f in folders if f != "target" and not f.startswith(".")]
+        files += [Path(at) / n for n in names if not n.startswith(".") and not n.endswith("~")]
+    times = {}
+    for file in files:
+        try:
+            times[file] = file.stat().st_mtime_ns
+        except OSError:  # an editor is replacing it
+            pass
+    return times
+
+
+def dev(options):
+    language = options.language
+    languages = sorted(p.parent.name for p in ROOT.glob("languages/*/language.cmake"))
+    if language not in languages:
+        sys.exit(f"hafen: no language '{language}'. There are: {', '.join(languages)}")
+    if not (ROOT / "build" / "tools" / f"zig/zig{EXE}").exists():
+        sys.exit("hafen: the compilers are missing. Run first: python3 tools/setup.py")
+
+    say(f"building the development plugin (the first time takes a few minutes)")
+    seen = sources(language)
+    if not (configure(language) and build(f"wasm_{language}", f"HafenGain_{language}_clap")):
+        sys.exit("hafen: the build failed")
+    publish(language)
+    if options.once:
+        return
+    if not options.no_install:
+        install(language)
+    if not options.no_web:
+        serve(language, options.port)
+    say(f"watching languages/{language}/. Ctrl+C stops.")
+
+    while True:
+        time.sleep(0.2)
+        now = sources(language)
+        if now == seen:
+            continue
+        seen = now
+        started = time.monotonic()
+        if build(f"wasm_{language}"):
+            publish(language)
+            say(f"reloaded in {time.monotonic() - started:.1f} s")
+        else:
+            say("build failed, the previous version keeps playing")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="hafen", description="Klanghafen developer command")
+    commands = parser.add_subparsers(required=True)
+    command = commands.add_parser("dev", help="build one language and hot reload it on every change")
+    command.add_argument("language", help="a folder name in languages/")
+    command.add_argument("--no-install", action="store_true", help="do not put the plugin in the CLAP folder")
+    command.add_argument("--no-web", action="store_true", help="no browser preview")
+    command.add_argument("--port", type=int, default=8321, help="browser preview port (default 8321)")
+    command.add_argument("--once", action="store_true", help="build and exit, without installing or watching")
+    command.set_defaults(run=dev)
+    options = parser.parse_args()
+    try:
+        options.run(options)
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 #include <clap/clap.h>
 #if defined(__aarch64__)
@@ -15,6 +16,9 @@
 #include "dsp_wasm.h" // generated: the plugin's audio code
 #include "engine.h"
 #include "entry.h"
+#ifdef HAFEN_DEV_WASM
+#include "reload.h"
+#endif
 
 namespace {
 
@@ -25,6 +29,9 @@ struct Plugin {
     clap_plugin_t clap {};
     const clap_host_t* host = nullptr;
     std::unique_ptr<hafen::Engine> engine;
+#ifdef HAFEN_DEV_WASM
+    std::unique_ptr<hafen::Reloader> reloader; // development builds: replaces the engine
+#endif
     std::atomic<float> gain { static_cast<float>(gainDefault) };
     float sent = 0; // what the engine has; audio thread
     bool failed = false;
@@ -154,12 +161,28 @@ void destroy(const clap_plugin_t* p) { delete &self(p); }
 bool activate(const clap_plugin_t* p, double sampleRate, uint32_t, uint32_t)
 {
     Plugin& s = self(p);
-    s.engine = hafen::makeWasmtimeEngine(dsp_wasm, sizeof dsp_wasm);
+    const auto rate = static_cast<float>(sampleRate);
+    s.engine.reset();
+#ifdef HAFEN_DEV_WASM
+    s.reloader = std::make_unique<hafen::Reloader>(HAFEN_DEV_WASM, rate);
+    s.engine = s.reloader->first();
+#endif
+    if (!s.engine) { // the module built into the plugin
+        s.engine = hafen::makeWasmtimeEngine(dsp_wasm, sizeof dsp_wasm);
+        if (!s.engine || !s.engine->prepare(rate))
+            return false;
+    }
     s.sent = s.gain.load();
     s.failed = false;
-    return s.engine && s.engine->prepare(static_cast<float>(sampleRate)) && s.engine->setParam(0, s.sent);
+    return s.engine->setParam(0, s.sent);
 }
-void deactivate(const clap_plugin_t* p) { self(p).engine.reset(); }
+void deactivate(const clap_plugin_t* p)
+{
+#ifdef HAFEN_DEV_WASM
+    self(p).reloader.reset();
+#endif
+    self(p).engine.reset();
+}
 bool startProcessing(const clap_plugin_t*) { return true; }
 void stopProcessing(const clap_plugin_t*) {}
 void reset(const clap_plugin_t*) {}
@@ -188,6 +211,13 @@ clap_process_status process(const clap_plugin_t* p, const clap_process_t* data)
     auto& out = data->audio_outputs[0];
     if (in.channel_count < 2 || out.channel_count < 2 || !in.data32 || !out.data32)
         return CLAP_PROCESS_ERROR;
+
+#ifdef HAFEN_DEV_WASM
+    if (s.reloader && s.reloader->take(s.engine)) {
+        s.failed = false; // a new module gets a new chance
+        s.sent = std::numeric_limits<float>::quiet_NaN(); // differs from any value: send them again
+    }
+#endif
 
     for (int c = 0; c < 2; ++c)
         if (in.data32[c] != out.data32[c])

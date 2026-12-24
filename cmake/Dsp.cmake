@@ -85,3 +85,11 @@ set(CMAKE_CURRENT_LIST_DIR ${HAFEN_ROOT}/languages/c)
 set(DSP_WASM ${CMAKE_BINARY_DIR}/dsp/simd.wasm)
 hafen_dsp(simd SOURCES gain.c
     COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -msimd128 -o ${DSP_WASM} ${HAFEN_ROOT}/languages/c/gain.c)
+
+# Hot reload: swaps modules under a running watcher.
+add_executable(reload_test ${HAFEN_ROOT}/core/test/reload_test.cpp)
+target_link_libraries(reload_test PRIVATE hafen_host)
+add_dependencies(reload_test wasm_simd wasm_trap)
+add_test(NAME reload COMMAND reload_test
+    ${CMAKE_BINARY_DIR}/dsp/simd.wasm ${CMAKE_BINARY_DIR}/dsp/trap.wasm
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

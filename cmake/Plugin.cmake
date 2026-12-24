@@ -27,7 +27,8 @@ else()
 endif()
 
 # The plugin side of the contract, the same for every language.
-add_library(hafen_host STATIC ${HAFEN_ROOT}/core/host/engine.cpp ${HAFEN_ROOT}/core/host/engine_wasmtime.cpp)
+add_library(hafen_host STATIC ${HAFEN_ROOT}/core/host/engine.cpp ${HAFEN_ROOT}/core/host/engine_wasmtime.cpp
+    ${HAFEN_ROOT}/core/host/reload.cpp)
 target_include_directories(hafen_host PUBLIC ${HAFEN_ROOT}/core ${HAFEN_ROOT}/core/host)
 target_link_libraries(hafen_host PUBLIC hafen_wasmtime)
 target_compile_features(hafen_host PRIVATE cxx_std_20) # private: it must not reach the wrappers
@@ -58,6 +59,10 @@ function(hafen_add_plugin target)
     target_include_directories(${target}_impl PRIVATE ${gen})
     target_compile_definitions(${target}_impl PRIVATE HAFEN_PLUGIN_ID="${ARG_ID}" HAFEN_PLUGIN_NAME="${ARG_NAME}")
     target_link_libraries(${target}_impl PUBLIC hafen_host clap)
+    if(HAFEN_DEV)
+        cmake_path(GET ARG_WASM FILENAME live)
+        target_compile_definitions(${target}_impl PRIVATE HAFEN_DEV_WASM="${CMAKE_BINARY_DIR}/live/${live}")
+    endif()
     set_target_properties(${target}_impl PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 
     set(formats CLAP VST3)

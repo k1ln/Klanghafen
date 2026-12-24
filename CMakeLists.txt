@@ -17,6 +17,7 @@ set(HAFEN_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 set(HAFEN_TOOLS ${CMAKE_SOURCE_DIR}/build/tools)
 set(HAFEN_LANGUAGES "c;cpp;rust;zig;assemblyscript;nim;faust" CACHE STRING
     "Which languages/ folders to build. Narrow it if you lack a compiler.")
+option(HAFEN_DEV "Development plugins: they reload <build>/live/<name>.wasm when it changes. Never ship them." OFF)
 
 if(NOT EXISTS ${HAFEN_TOOLS}/zig)
     message(FATAL_ERROR "Compilers are missing. Run first: python3 tools/setup.py")
