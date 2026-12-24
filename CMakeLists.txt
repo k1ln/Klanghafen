@@ -42,3 +42,12 @@ smtg_enable_vst3_sdk()
 if(HAFEN_BUILD_EXAMPLES)
     add_subdirectory(examples/gain)
 endif()
+
+# Audio code as wasm, in every supported language (see core/hafen_dsp.h).
+enable_testing()
+set(HAFEN_TOOLS ${CMAKE_SOURCE_DIR}/build/tools)
+if(APPLE AND EXISTS ${HAFEN_TOOLS}/zig/zig)
+    include(cmake/Dsp.cmake)
+else()
+    message(STATUS "hafen: wasm DSP builds skipped (run: python3 tools/setup.py; macOS only so far)")
+endif()
