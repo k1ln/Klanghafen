@@ -18,15 +18,18 @@ public:
                 return choc::ui::WebView::Options::Resource(found->data, found->type);
             return {};
         };
+        // Windows creates the WebView later, when the message loop runs, and drops bindings made
+        // before that. So bind once it is ready, and load the page again with the binding in place.
+        options.webviewIsReady = [call = callbacks.call](choc::ui::WebView& view) {
+            view.bind("hafenCall", [call](const choc::value::ValueView& args) {
+                const auto op = args.size() > 0 ? args[0].toString() : std::string();
+                const int index = args.size() > 1 ? args[1].getWithDefault<int>(0) : 0;
+                const double value = args.size() > 2 ? args[2].getWithDefault<double>(0.0) : 0.0;
+                return choc::json::parse(call(op, index, value));
+            });
+            view.navigate({});
+        };
         view_ = std::make_unique<choc::ui::WebView>(options);
-        if (!view_->loadedOK())
-            return;
-        view_->bind("hafenCall", [call = callbacks.call](const choc::value::ValueView& args) {
-            const auto op = args.size() > 0 ? args[0].toString() : std::string();
-            const int index = args.size() > 1 ? args[1].getWithDefault<int>(0) : 0;
-            const double value = args.size() > 2 ? args[2].getWithDefault<double>(0.0) : 0.0;
-            return choc::json::parse(call(op, index, value));
-        });
     }
 
     bool loaded() const { return view_->loadedOK(); }
