@@ -28,6 +28,10 @@ enable_testing()
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(SMTG_USE_STATIC_CRT ON CACHE BOOL "" FORCE)
 
+# The SDK and wrapper code ends up in shared libraries, which Linux only links if it is
+# position independent.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 include(cmake/Sdks.cmake)
 include(cmake/Plugin.cmake)
 include(cmake/Dsp.cmake)

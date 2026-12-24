@@ -1,5 +1,6 @@
-# Builds and validates every plugin format on macOS, Linux and Windows. Unsigned:
-# signing happens on a Mac.
+# Builds and validates the plugins. Unsigned: signing happens on a Mac.
+# A push checks Linux and Windows. macOS is checked on the developer's Mac, and here only for pull
+# requests or when started by hand (gh workflow run build.yml).
 name: build
 on:
   push:
@@ -17,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04, windows-2022]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04","windows-2022"]' || '["macos-15","ubuntu-24.04","windows-2022"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -46,7 +47,8 @@ jobs:
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build
-        run: cmake --build build --config Release --parallel 4
+        # Linux: keep going after an error, so one run shows all of them.
+        run: cmake --build build --config Release --parallel 4 ${{ runner.os == 'Linux' && '-- -k' || '' }}
       - name: Test and validate (CLAP, VST3)
         run: ctest --test-dir build -C Release -j 4 --output-on-failure
 

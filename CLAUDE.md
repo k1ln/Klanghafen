@@ -44,3 +44,4 @@ Audio Units are validated with `auval` after copying the .component into
 - Keep the VST3 SDK at the version clap-wrapper is written against.
 - Downloads are pinned by version and SHA-256 in tools/setup.py.
 - Work on main.
+- A push builds Linux and Windows on GitHub. `gh workflow run build.yml` also builds macOS.
