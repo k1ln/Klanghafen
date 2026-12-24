@@ -1,5 +1,6 @@
 # cmake -DDIRS=<folder|folder...> -DOUT=<header> -P EmbedUi.cmake: the files of the UI as byte
 # arrays. A file in an earlier folder replaces one of the same name in a later one.
+cmake_minimum_required(VERSION 3.25) # a -P script starts with no policies
 string(REPLACE "|" ";" DIRS "${DIRS}")
 set(arrays "")
 set(table "")

@@ -1,6 +1,7 @@
 # Nim turns the module into C, zig turns the C into wasm. Done in two steps because
 # Nim cannot drive "zig cc" itself on every system.
 #   cmake -DNIM= -DZIG= -DSOURCE= -DCACHE= -DOUT= -DFLAGS=a|b|c -P BuildNim.cmake
+cmake_minimum_required(VERSION 3.25) # a -P script starts with no policies
 file(REMOVE_RECURSE ${CACHE})
 execute_process(COMMAND ${NIM} c --compileOnly --hints:off --skipUserCfg --skipParentCfg
         --cpu:wasm32 --os:any --cc:clang --mm:arc --threads:off --noMain:on
