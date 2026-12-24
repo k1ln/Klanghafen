@@ -152,8 +152,13 @@ The plugins land in `build/plugins/` (`build/plugins/AAX/` on Windows), for macO
   one of the two: publish them under the GPL, or agree to Avid's. The rest of Klanghafen stays MIT.
   `-DAAX_SDK_ROOT=<folder>` uses a copy you got from Avid.
 - **Pro Tools loads signed plugins only.** Signing needs PACE's tools and an iLok, which you get
-  through Avid. Unsigned builds run in the developer version of Pro Tools. `./hafen sign` does not
-  handle AAX.
+  through Avid. Unsigned builds run in the developer version of Pro Tools.
+- **Signing**, on a Mac, once you have PACE's `wraptool`:
+
+      export PACE_ACCOUNT=... PACE_WCGUID=...    # from PACE; keep them out of git
+      ./hafen sign my-synth --aax                # PACE_PASSWORD too, if wraptool wants it
+
+  This has not run with the real `wraptool`, only with a stand-in.
 - **Not tested.** It compiles, and nobody has loaded it into Pro Tools yet.
 - **No sidechain yet:** a second input or output is silent in AAX.
 - Only plugins with a mono or stereo main bus and one output bus get an AAX.

@@ -10,7 +10,8 @@ dev   takes a plugin folder, or the name of one in plugins/ or examples/ (or "ru
       for a starter). Builds a development plugin, then rebuilds its wasm whenever a source file
       changes. A DAW and the browser preview pick up each new build while they run.
 sign  builds plugins for release, signs them with your Developer ID, has Apple notarize them and
-      writes one .zip per plugin into build-release/dist/.
+      writes one .zip per plugin into build-release/dist/. With --aax also the Pro Tools plugin,
+      signed with PACE's wraptool (PACE_ACCOUNT, PACE_WCGUID and PACE_PASSWORD in the environment).
 """
 import argparse
 import hashlib
@@ -55,7 +56,7 @@ def build(*targets):
 def downloaded():
     """Arguments that reuse the SDKs a normal build already downloaded."""
     sources = {name: ROOT / "build" / "_deps" / f"{name}-src"
-               for name in ("clap", "choc", "vst3sdk", "audiounitsdk", "clap_wrapper", "lv2")}
+               for name in ("clap", "choc", "vst3sdk", "audiounitsdk", "clap_wrapper", "lv2", "aaxsdk")}
     return [f"-DFETCHCONTENT_SOURCE_DIR_{name.upper()}={source.as_posix()}"
             for name, source in sources.items() if source.is_dir()]
 
@@ -323,21 +324,64 @@ def signing_identity():
     return found[0]
 
 
+def has_aax(plugin):
+    """Pro Tools takes a mono or stereo main bus and one output bus. As in cmake/Plugin.cmake."""
+    inputs, outputs = plugin["inputs"], plugin["outputs"]
+    return (not inputs or inputs[0]["channels"] <= 2) and len(outputs) == 1 and outputs[0]["channels"] <= 2
+
+
+def find_wraptool():
+    """PACE's signing tool. The normal Pro Tools loads only AAX plugins signed with it."""
+    places = [os.environ.get("HAFEN_WRAPTOOL"), shutil.which("wraptool"),
+              "/Applications/PACEAntiPiracy/Eden/Fusion/Current/bin/wraptool",
+              "/Applications/PACEAntiPiracy/Eden/Fusion/Versions/5/bin/wraptool"]
+    tool = next((place for place in places if place and Path(place).is_file()), None)
+    if not tool:
+        sys.exit("hafen: no wraptool. PACE gives it to you once Avid agrees (README, AAX). "
+                 "If it is installed somewhere else, set HAFEN_WRAPTOOL.")
+    if missing := [name for name in ("PACE_ACCOUNT", "PACE_WCGUID") if not os.environ.get(name)]:
+        sys.exit(f"hafen: set {' and '.join(missing)} (from your PACE account) to sign AAX")
+    return tool
+
+
+def sign_aax(tool, identity, bundle):
+    """PACE signs with your Developer ID as well: nothing may change the bundle afterwards.
+    These options are as other projects use them. 'wraptool help sign' lists yours."""
+    command = [tool, "sign", "--account", os.environ["PACE_ACCOUNT"], "--wcguid", os.environ["PACE_WCGUID"],
+               "--signid", identity, "--allowsigningservice", "--dsigharden", "--dsig1-compat", "off",
+               "--in", bundle, "--out", bundle]
+    if password := os.environ.get("PACE_PASSWORD"):
+        command += ["--password", password]
+    # Not captured, unlike the other tools: wraptool may ask something.
+    if subprocess.run([str(c) for c in command]).returncode:
+        sys.exit("hafen: wraptool failed, see above")
+    run("codesign", "--verify", "--deep", "--strict", bundle)
+
+
 def sign(options):
     if sys.platform != "darwin":
         sys.exit("hafen: signing runs on a Mac")
     identity = options.identity or signing_identity()
     folders = [find_plugin(name) for name in options.plugins]
     plugins = [manifest.load(folder) for folder in folders]
+    aax = []  # the plugins that get an AAX
+    if options.aax:
+        wraptool = find_wraptool()  # before the long build
+        aax = [plugin["file"] for plugin in plugins if has_aax(plugin)]
+        for plugin in plugins:
+            if plugin["file"] not in aax:
+                say(f"{plugin['name']} gets no AAX: Pro Tools takes mono or stereo, and one output bus")
     version = re.search(r"project\(Klanghafen VERSION ([\d.]+)", (ROOT / "CMakeLists.txt").read_text()).group(1)
 
     say("building for release (the first time takes a few minutes)")
     languages = ";".join(sorted({plugin["language"] for plugin in plugins}))
     targets = [f"{plugin['file']}_{kind}" for plugin in plugins
                for kind in ("clap", "vst3", "auv2", "auv2_plist", "lv2", "lv2ui", "lv2ttl")]
+    targets += [f"{file}_aax" for file in aax]
     if not (cmake("-S", ROOT, "-B", RELEASE, "-DCMAKE_BUILD_TYPE=Release", f"-DHAFEN_LANGUAGES={languages}",
                   f"-DHAFEN_PLUGINS={';'.join(f.as_posix() for f in folders)}",
-                  "-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0", "-DHAFEN_WCLAP=OFF", *downloaded())
+                  "-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0", "-DHAFEN_WCLAP=OFF",
+                  f"-DHAFEN_AAX={'ON' if aax else 'OFF'}", *downloaded())
             and cmake("--build", RELEASE, "--parallel", os.cpu_count() or 4, "--target", *targets)):
         sys.exit("hafen: the build failed")
 
@@ -353,6 +397,11 @@ def sign(options):
             run("codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", copy)
             run("codesign", "--verify", "--deep", "--strict", copy)
             bundles.setdefault(plugin["file"], []).append(copy)
+        if plugin["file"] in aax:
+            copy = dist / plugin["file"] / f"{plugin['file']}.aaxplugin"
+            shutil.copytree(RELEASE / "plugins" / copy.name, copy, symlinks=True)
+            sign_aax(wraptool, identity, copy)
+            bundles[plugin["file"]].append(copy)
         # An LV2 plugin is a plain folder: its two libraries are signed, and nothing can be stapled.
         lv2 = dist / plugin["file"] / f"{plugin['file']}.lv2"
         shutil.copytree(RELEASE / "plugins" / "LV2" / lv2.name, lv2)
@@ -410,6 +459,7 @@ def main():
                               "(default: $HAFEN_NOTARY_PROFILE, else 'hafen')")
     command.add_argument("--identity", help="certificate to sign with (default: the only Developer ID)")
     command.add_argument("--no-notarize", action="store_true", help="only sign, upload nothing")
+    command.add_argument("--aax", action="store_true", help="also the Pro Tools plugin, signed with PACE's wraptool")
     command.set_defaults(run=sign)
     options = parser.parse_args()
     try:
