@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <clap/clap.h>
+#include <clapwrapper/wrapper_host.h> // after clap.h
 
 #include "choc/platform/choc_DynamicLibrary.h"
 
@@ -216,6 +217,48 @@ int risingCrossings(const std::vector<float>& samples)
     return n;
 }
 
+// Under AAX the wrapper's pointer for a second bus leads nowhere: the plugin must not follow it.
+void aax(const clap_plugin_factory_t* factory)
+{
+    static const clap_wrapper_host_information_t information {
+        [](const clap_host_t*) -> const char* { return CLAP_WRAPPER_HOST_FLAVOR_AAX; },
+        [](const clap_host_t*) -> const char* { return "test"; } };
+    const clap_host_t wrapper { CLAP_VERSION, nullptr, "plugin_test", "", "", "1",
+        [](const clap_host_t*, const char* id) -> const void* {
+            return std::strcmp(id, CLAP_WRAPPER_HOST_INFORMATION) ? nullptr : &information;
+        },
+        hostRestart, hostIgnore, hostIgnore };
+    const auto* plugin = factory->create_plugin(factory, &wrapper,
+                                                factory->get_plugin_descriptor(factory, 0)->id);
+    check(plugin && plugin->init(plugin) && plugin->activate(plugin, 48000, 1, 512)
+              && plugin->start_processing(plugin),
+          "starts as AAX");
+
+    std::vector<float> left(512, 0.05f), right(512, 0.05f), outLeft(512), outRight(512); // under the threshold
+    float *in[] { left.data(), right.data() }, *out[] { outLeft.data(), outRight.data() };
+    clap_audio_buffer_t inputs[2] { { in, nullptr, 2, 0, 0 },
+                                    { reinterpret_cast<float**>(std::uintptr_t { 16 }), nullptr, 2, 0, 0 } };
+    clap_audio_buffer_t output { out, nullptr, 2, 0, 0 };
+    const clap_input_events_t events { nullptr, [](const clap_input_events_t*) -> std::uint32_t { return 0; },
+                                       [](const clap_input_events_t*, std::uint32_t) -> const clap_event_header_t* {
+                                           return nullptr;
+                                       } };
+    const clap_output_events_t made { nullptr, [](const clap_output_events_t*, const clap_event_header_t*) { return true; } };
+    clap_process_t data {};
+    data.frames_count = 512;
+    data.audio_inputs = inputs;
+    data.audio_inputs_count = 2;
+    data.audio_outputs = &output;
+    data.audio_outputs_count = 1;
+    data.in_events = &events;
+    data.out_events = &made;
+    plugin->process(plugin, &data);
+    check(near(outLeft[511], 0.05, 1e-4), "plays its main bus and leaves the sidechain alone");
+    plugin->stop_processing(plugin);
+    plugin->deactivate(plugin);
+    plugin->destroy(plugin);
+}
+
 void gain(const clap_plugin_factory_t* factory)
 {
     Plugin p(factory);
@@ -404,7 +447,7 @@ int main(int argc, char** argv)
     const auto* factory = static_cast<const clap_plugin_factory_t*>(entry->get_factory(CLAP_PLUGIN_FACTORY_ID));
     const std::string scenario = argv[2];
     if (scenario == "gain") gain(factory);
-    else if (scenario == "compressor") { compressor(factory); presets(entry, factory); }
+    else if (scenario == "compressor") { compressor(factory); presets(entry, factory); aax(factory); }
     else if (scenario == "synth") synth(factory);
     else if (scenario == "probe") probe(factory);
     else return 2;

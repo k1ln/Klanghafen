@@ -49,6 +49,7 @@ struct Plugin {
     bool sentOffline = false;
     bool failed = false;
     bool restartAsked = false;
+    bool mainBusOnly = false; // AAX hands us nothing but the main input and output
 };
 
 inline Plugin& self(const clap_plugin_t* p) { return *static_cast<Plugin*>(p->plugin_data); }

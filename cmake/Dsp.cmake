@@ -167,7 +167,7 @@ endif()
 
 # The built plugins, loaded as a DAW would and given audio and events.
 add_executable(plugin_test ${HAFEN_ROOT}/core/test/plugin_test.cpp)
-target_include_directories(plugin_test PRIVATE ${choc_SOURCE_DIR})
+target_include_directories(plugin_test PRIVATE ${choc_SOURCE_DIR} ${clap_wrapper_SOURCE_DIR}/include)
 target_link_libraries(plugin_test PRIVATE clap ${CMAKE_DL_LIBS})
 foreach(_case "HafenGain_c:gain" "HafenCompressor:compressor" "HafenSynth:synth" "HafenProbe:probe")
     string(REPLACE ":" ";" _case ${_case})

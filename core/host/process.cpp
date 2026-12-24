@@ -159,7 +159,7 @@ void measure(Plugin& s)
 
 // One pointer per channel through all buses; nullptr where the host gives none.
 template <std::size_t N, class Buses, class Sample>
-std::array<Sample*, N> channels(const Buses& buses, const clap_audio_buffer_t* given, uint32_t count)
+std::array<Sample*, N> channels(const Buses& buses, const clap_audio_buffer_t* given, std::size_t count)
 {
     std::array<Sample*, N> out {};
     std::size_t at = 0;
@@ -198,10 +198,11 @@ clap_process_status process(const clap_plugin_t* p, const clap_process_t* data)
     if (!s.failed && s.offline != s.sentOffline)
         s.failed = !s.engine->setOffline(s.sentOffline = s.offline);
 
+    const std::size_t most = s.mainBusOnly ? 1 : 8;
     const auto in = channels<inChannels, decltype(manifest::inputs), const float>(
-        manifest::inputs, data->audio_inputs, data->audio_inputs_count);
+        manifest::inputs, data->audio_inputs, std::min<std::size_t>(data->audio_inputs_count, most));
     const auto out = channels<outChannels, decltype(manifest::outputs), float>(
-        manifest::outputs, data->audio_outputs, data->audio_outputs_count);
+        manifest::outputs, data->audio_outputs, std::min<std::size_t>(data->audio_outputs_count, most));
 
     const std::array<float, Params::count> before = s.sent;
     const auto* events = data->in_events;

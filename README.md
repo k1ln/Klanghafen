@@ -138,6 +138,26 @@ the text files that describe them. To use it, copy the folder to `~/.lv2/` (Linu
 [core/lv2/](core/lv2) puts LV2 around the CLAP plugin, so audio and events run through the same
 code. Factory presets appear in the host's preset list. `-DHAFEN_LV2=OFF` builds without it.
 
+## AAX (Pro Tools)
+
+AAX is not built unless you ask for it:
+
+    cmake -B build -DHAFEN_AAX=ON
+    cmake --build build -j12
+
+The plugins land in `build/plugins/` (`build/plugins/AAX/` on Windows), for macOS and Windows.
+
+- **License.** The build then downloads Avid's AAX SDK, which is GPL v3 or
+  [Avid's own license](https://developer.avid.com/aax). Plugins you give away as AAX must follow
+  one of the two: publish them under the GPL, or agree to Avid's. The rest of Klanghafen stays MIT.
+  `-DAAX_SDK_ROOT=<folder>` uses a copy you got from Avid.
+- **Pro Tools loads signed plugins only.** Signing needs PACE's tools and an iLok, which you get
+  through Avid. Unsigned builds run in the developer version of Pro Tools. `./hafen sign` does not
+  handle AAX.
+- **Not tested.** It compiles, and nobody has loaded it into Pro Tools yet.
+- **No sidechain yet:** a second input or output is silent in AAX.
+- Only plugins with a mono or stereo main bus and one output bus get an AAX.
+
 ## WebCLAP
 
 Every plugin is also built as a [WebCLAP](https://github.com/WebCLAP), a CLAP that is itself
@@ -204,7 +224,8 @@ The plugins run on macOS 11 or newer, on Apple silicon only. Standalone apps are
 - [x] LV2 (tested with a small LV2 host; compressor and its window tried in REAPER on macOS)
 - [x] macOS signing and notarizing (synth and compressor accepted by Apple; the signed copies
       render in REAPER and pass `auval`)
-- [ ] Windows signing, AUv3, AAX
+- [ ] AAX: builds, not yet tried in Pro Tools; no sidechain
+- [ ] Windows signing, AAX signing, AUv3
 - [x] Factory and user presets (tried in REAPER on macOS; Audio Unit presets with a test host)
 - [x] MIT license
 

@@ -31,6 +31,15 @@ CLAP and LV2 builds, surround only with CLAP. The WebCLAP has been tested for au
 - A tail length cannot be told to the host.
 - A new latency is reported at once; no restart is needed.
 
+## AAX
+
+Not in the table: it is made by clap-wrapper with `-DHAFEN_AAX=ON` and has never run in Pro Tools.
+
+- Only the main input and output: the wrapper connects no sidechain and no second output.
+- Only plugins with a mono or stereo main bus get one.
+- Factory presets are in the plugin window, not in Pro Tools' preset menu.
+- The tail length and offline rendering are not passed on.
+
 ## Presets
 
 - Only factory presets reach the host's preset list. The user's own are listed in the plugin window.

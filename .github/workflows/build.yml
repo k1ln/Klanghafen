@@ -94,3 +94,11 @@ jobs:
           path: build/plugins/**/HafenGain_c*
           retention-days: 7
           if-no-files-found: error
+
+      # Only that it compiles: there is no Pro Tools here. Nothing is uploaded, Avid's SDK is GPL3
+      # or needs their license. Last, because configuring again undoes the Audio Unit's Info.plist.
+      - name: AAX compiles
+        if: runner.os != 'Linux'
+        run: |
+          cmake -B build -DHAFEN_AAX=ON
+          cmake --build build --config Release --parallel 4 --target HafenGain_c_aax HafenSynth_aax HafenCompressor_aax

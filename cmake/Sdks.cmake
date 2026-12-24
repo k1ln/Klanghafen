@@ -46,13 +46,26 @@ if(APPLE)
     set(AUDIOUNIT_SDK_ROOT ${audiounitsdk_SOURCE_DIR})
 endif()
 
+# AAX (Pro Tools): off unless asked for, because Avid's SDK is GPL3, or needs Avid's own license.
+# See the README. -DAAX_SDK_ROOT=<folder> uses your copy of the SDK instead of this one.
+option(HAFEN_AAX "Also build AAX for Pro Tools (macOS, and Windows on x64 with MSVC)" OFF)
+if(HAFEN_AAX AND NOT (APPLE OR MSVC))
+    message(STATUS "hafen: no AAX here, it exists on macOS and Windows (MSVC) only")
+elseif(HAFEN_AAX AND NOT AAX_SDK_ROOT)
+    FetchContent_Declare(aaxsdk
+        GIT_REPOSITORY https://github.com/audiosdk/aax.git GIT_TAG faf5d8e2c339b1c6053d86501465e5679b16314e
+        SOURCE_SUBDIR none) # 2.8.1 without the examples; clap-wrapper loses its own download
+    FetchContent_MakeAvailable(aaxsdk)
+    set(AAX_SDK_ROOT ${aaxsdk_SOURCE_DIR})
+endif()
+
 # For the rest (RtAudio and friends, used by the standalone app).
 set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES ON CACHE BOOL "")
 FetchContent_Declare(clap_wrapper
     GIT_REPOSITORY https://github.com/free-audio/clap-wrapper.git GIT_TAG v0.18.0 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(clap_wrapper)
 
-# Three fixes for clap-wrapper 0.18.0, each one line of its VST3 code.
+# Fixes for clap-wrapper 0.18.0, each one line of its code.
 function(hafen_patch_wrapper name old new)
     set(file ${clap_wrapper_SOURCE_DIR}/src/${name})
     file(READ ${file} source)
@@ -82,3 +95,17 @@ hafen_patch_wrapper(wrapasvst3.cpp "${_old}"
 hafen_patch_wrapper(detail/vst3/process.cpp
     "const auto index = static_cast<int64_t>(param->asClapValue(value) + 0.5);"
     "const auto index = std::min<int64_t>(param->getInfo().stepCount, static_cast<int64_t>(value * (param->getInfo().stepCount + 1) + 1e-6)); // hafen")
+
+# AAX: a plugin without inputs was given an input format that does not exist, and the format of the
+# main input was read from the main output.
+hafen_patch_wrapper(detail/aax/audioconfig.cpp
+    "uint32_t informat = 0, outformat = 0;"
+    "uint32_t informat = AAX_eStemFormat_None, outformat = AAX_eStemFormat_None;")
+set(_file ${clap_wrapper_SOURCE_DIR}/src/detail/aax/audioconfig.cpp)
+file(READ ${_file} _source)
+string(REGEX REPLACE "(numinputs > 0\\)[ \t\r\n]*{[ \t\r\n]*ext_aud->get\\(tmpplug, 0, )false" "\\1true" _patched "${_source}")
+if(NOT _patched STREQUAL _source)
+    file(WRITE ${_file} "${_patched}")
+elseif(NOT _source MATCHES "numinputs > 0\\)[ \t\r\n]*{[ \t\r\n]*ext_aud->get\\(tmpplug, 0, true")
+    message(FATAL_ERROR "hafen: a clap-wrapper fix no longer applies, check cmake/Sdks.cmake")
+endif()

@@ -8,6 +8,7 @@
 #include <clap/clap.h>
 
 #include <clapwrapper/vst3.h> // after clap.h, which it does not include itself
+#include <clapwrapper/wrapper_host.h>
 
 #ifndef __wasm__
 #include "dsp_wasm.h" // generated: the plugin's audio code
@@ -205,6 +206,11 @@ bool activate(const clap_plugin_t* p, double sampleRate, uint32_t, uint32_t)
         if (!s.engine || !s.engine->prepare(rate, layout()))
             return false;
     }
+    // clap-wrapper's AAX connects only the main buses, but still passes a pointer for the others,
+    // which leads nowhere. So under AAX they are treated as unconnected.
+    const auto* wrapper = static_cast<const clap_wrapper_host_information_t*>(
+        s.host->get_extension(s.host, CLAP_WRAPPER_HOST_INFORMATION));
+    s.mainBusOnly = wrapper && !std::strcmp(wrapper->get_wrapper_flavor(s.host), CLAP_WRAPPER_HOST_FLAVOR_AAX);
     s.failed = false;
     s.restartAsked = false;
     s.sent.fill(std::numeric_limits<float>::quiet_NaN());

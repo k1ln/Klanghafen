@@ -77,6 +77,14 @@ function(hafen_add_plugin target)
     if(APPLE)
         list(APPEND formats AUV2)
     endif()
+    if(HAFEN_AAX AND NOT HAFEN_DEV AND DEFINED AAX_SDK_ROOT)
+        # What clap-wrapper can describe to Pro Tools: a mono or stereo main bus, one output bus.
+        if(PLUGIN_IN_CHANNELS MATCHES "^[012](,|$)" AND PLUGIN_OUT_CHANNELS MATCHES "^[12]$")
+            list(APPEND formats AAX)
+        else()
+            message(STATUS "hafen: ${target} gets no AAX, that needs mono or stereo and one output")
+        endif()
+    endif()
     set(standalone "")
     if(HAFEN_STANDALONE)
         set(standalone STANDALONE_CONFIGURATIONS standalone "${ARG_NAME}" "${ARG_ID}")
@@ -97,6 +105,11 @@ function(hafen_add_plugin target)
         AUV2_SUBTYPE_CODE "${ARG_AU_CODE}"
         AUV2_INSTRUMENT_TYPE "${ARG_AU_TYPE}"
         ${standalone})
+
+    if(TARGET ${target}_aax) # as in Lv2.cmake: its import library must not collide with the CLAP's
+        set_target_properties(${target}_aax PROPERTIES
+            ARCHIVE_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/aax-lib/${target}>")
+    endif()
 
     if(APPLE)
         # clap-wrapper copies the Audio Unit's Info.plist in only when it relinks, and every

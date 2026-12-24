@@ -18,6 +18,7 @@ The UI is plain HTML in the system WebView (ui/).
 
 `-DHAFEN_LANGUAGES="c;rust"` builds only those, if a compiler is missing.
 `-DHAFEN_PLUGINS="examples/synth"` builds only that plugin.
+`-DHAFEN_AAX=ON` adds AAX (macOS, Windows). Avid's SDK is GPL3 or commercial, so it is off.
 Audio Units are validated with `auval` after copying the .component into
 ~/Library/Audio/Plug-Ins/Components (see .github/workflows/build.yml).
 
