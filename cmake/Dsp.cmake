@@ -1,5 +1,7 @@
 # Builds the plugins: every folder with a plugin.json. Its "language" names the
 # languages/<name>/language.cmake that compiles it to .wasm.
+#   languages/*/gain, examples/*, plugins/*   built into plugins
+#   languages/*/sidechain and synth           starters for "hafen new": only compiled and tested
 set(exe ${CMAKE_EXECUTABLE_SUFFIX})
 set(HAFEN_ZIG ${HAFEN_TOOLS}/zig/zig${exe})
 # Small wasm stack: the default (16 MB) would be allocated by every plugin instance.
@@ -19,7 +21,7 @@ function(hafen_dsp name)
     list(SUBLIST ARGN ${at} -1 commands)
     cmake_parse_arguments(ARG "NO_GAIN_CHECK;TRAP" "NATIVE" "SOURCES" "${options}")
     if(NOT ARG_NATIVE)
-        set(ARG_NATIVE ${HAFEN_ROOT}/languages/c/gain.c)
+        set(ARG_NATIVE ${HAFEN_ROOT}/languages/c/gain/gain.c)
     endif()
 
     add_custom_command(OUTPUT ${DSP_WASM}
@@ -60,8 +62,12 @@ function(hafen_dsp name)
     add_dependencies(bench bench_${name})
 endfunction()
 
-# One folder with a plugin.json: its .wasm and its plugin in every format.
-function(hafen_plugin_folder dir)
+# The same audio test for every language's starters.
+add_executable(template_test ${HAFEN_ROOT}/core/test/template_test.cpp)
+target_link_libraries(template_test PRIVATE hafen_host)
+
+# One folder with a plugin.json: its .wasm, and unless it is a starter its plugin in every format.
+function(hafen_plugin_folder dir starter)
     file(RELATIVE_PATH relative ${HAFEN_ROOT} ${dir})
     string(MAKE_C_IDENTIFIER "${relative}" key)
     set(gen ${CMAKE_BINARY_DIR}/generated/plugins/${key})
@@ -80,34 +86,56 @@ function(hafen_plugin_folder dir)
     set(DSP_WASM ${CMAKE_BINARY_DIR}/dsp/${PLUGIN_FILE}.wasm)
     file(GLOB_RECURSE PLUGIN_FILES CONFIGURE_DEPENDS ${dir}/*)
     list(FILTER PLUGIN_FILES EXCLUDE REGEX "/target/|/ui/|/\\.")
-    # The gain examples are compared with native code. Other plugins have their own tests.
+    # The gain plugins are compared with native code. Others have their own tests.
     set(DSP_TEST FALSE)
-    if(relative MATCHES "^languages/")
+    if(relative MATCHES "^languages/[^/]+/gain$")
         set(DSP_TEST TRUE)
     endif()
     include(${HAFEN_ROOT}/languages/${PLUGIN_LANGUAGE}/language.cmake)
+
+    if(starter)
+        get_filename_component(kind ${dir} NAME) # sidechain or synth
+        add_dependencies(template_test wasm_${PLUGIN_FILE})
+        add_test(NAME ${kind}_${PLUGIN_LANGUAGE} COMMAND template_test ${DSP_WASM} ${kind})
+        return()
+    endif()
     hafen_add_plugin(${PLUGIN_FILE} WASM ${DSP_WASM} WASM_TARGET wasm_${PLUGIN_FILE}
         ID "${PLUGIN_ID}" NAME "${PLUGIN_NAME}" AU_CODE ${PLUGIN_AU_CODE} AU_TYPE ${PLUGIN_AU_TYPE}
         DIR ${dir} GENERATED ${gen})
+    file(APPEND ${CMAKE_BINARY_DIR}/au_plugins.txt "${PLUGIN_AU_TYPE} ${PLUGIN_AU_CODE}\n") # for auval
 endfunction()
 
-set(_folders ${HAFEN_PLUGINS})
-if(NOT _folders)
-    file(GLOB _manifests CONFIGURE_DEPENDS ${HAFEN_ROOT}/languages/*/plugin.json
-        ${HAFEN_ROOT}/examples/*/plugin.json ${HAFEN_ROOT}/core/test/probe/plugin.json)
-    foreach(_manifest IN LISTS _manifests)
-        get_filename_component(_folder ${_manifest} DIRECTORY)
-        list(APPEND _folders ${_folder})
+# The folders among the arguments (patterns below the root) that hold a plugin.json.
+function(hafen_find_plugins out)
+    set(found "")
+    foreach(pattern IN LISTS ARGN)
+        file(GLOB manifests CONFIGURE_DEPENDS ${HAFEN_ROOT}/${pattern}/plugin.json)
+        foreach(manifest IN LISTS manifests)
+            get_filename_component(folder ${manifest} DIRECTORY)
+            list(APPEND found ${folder})
+        endforeach()
     endforeach()
+    set(${out} "${found}" PARENT_SCOPE)
+endfunction()
+
+file(WRITE ${CMAKE_BINARY_DIR}/au_plugins.txt "")
+set(_folders ${HAFEN_PLUGINS})
+set(_starters "")
+if(NOT _folders)
+    hafen_find_plugins(_folders languages/*/gain examples/* plugins/* core/test/probe)
+    hafen_find_plugins(_starters languages/*/sidechain languages/*/synth)
 endif()
 foreach(_folder IN LISTS _folders)
     get_filename_component(_folder ${_folder} ABSOLUTE BASE_DIR ${HAFEN_ROOT})
-    hafen_plugin_folder(${_folder})
+    hafen_plugin_folder(${_folder} FALSE)
+endforeach()
+foreach(_folder IN LISTS _starters)
+    hafen_plugin_folder(${_folder} TRUE)
 endforeach()
 
 # Test-only modules: a heavier CPU kernel, the C gain with SIMD on, and a broken one.
 set(_test ${HAFEN_ROOT}/core/test)
-set(_gain ${HAFEN_ROOT}/languages/c/gain.c)
+set(_gain ${HAFEN_ROOT}/languages/c/gain/gain.c)
 set(DSP_WASM ${CMAKE_BINARY_DIR}/dsp/filter.wasm)
 hafen_dsp(filter SOURCES ${_test}/filter.c NATIVE ${_test}/filter.c NO_GAIN_CHECK
     COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -o ${DSP_WASM} ${_test}/filter.c)

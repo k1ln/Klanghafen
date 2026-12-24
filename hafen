@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """Klanghafen's developer command.
 
-    ./hafen dev compressor    (Windows: python hafen dev compressor)
+    ./hafen new my-synth --language zig --type synth
+    ./hafen dev my-synth          (Windows: python hafen ...)
 
-Takes a plugin folder, or the name of one in languages/ or examples/. Builds a development
-plugin, then rebuilds its wasm whenever a source file changes. A DAW and the browser preview
-pick up each new build while they run.
+new   starts a plugin in plugins/, as a copy of one of the starters in languages/.
+dev   takes a plugin folder, or the name of one in plugins/ or examples/ (or "rust", "rust/synth"
+      for a starter). Builds a development plugin, then rebuilds its wasm whenever a source file
+      changes. A DAW and the browser preview pick up each new build while they run.
 """
 import argparse
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -173,14 +177,12 @@ def serve(folder, name, port):
 def sources(folder, language):
     """What a change is looked for in, with the time of each file."""
     files = [ROOT / "core" / "hafen_dsp.h"]
-    watched = [folder]
     if language == "faust":
-        watched.append(ROOT / "languages" / "faust")  # arch.c
-    for top in watched:
-        for at, folders, names in os.walk(top):
-            folders[:] = [f for f in folders if f not in ("target", "ui") and not f.startswith(".")]
-            files += [Path(at) / n for n in names
-                      if not n.startswith(".") and not n.endswith("~") and n != "Cargo.lock"]
+        files.append(ROOT / "languages" / "faust" / "arch.c")
+    for at, folders, names in os.walk(folder):
+        folders[:] = [f for f in folders if f not in ("target", "ui") and not f.startswith(".")]
+        files += [Path(at) / n for n in names
+                  if not n.startswith(".") and not n.endswith("~") and n != "Cargo.lock"]
     times = {}
     for file in files:
         try:
@@ -190,16 +192,71 @@ def sources(folder, language):
     return times
 
 
-def plugin_folders():
-    return sorted(p.parent for place in ("languages", "examples") for p in ROOT.glob(f"{place}/*/plugin.json"))
+def every_manifest():
+    """The plugin.json of every plugin and starter in this repository, read."""
+    for pattern in ("plugins/*", "examples/*", "languages/*/*", "core/test/probe"):
+        for path in sorted(ROOT.glob(f"{pattern}/plugin.json")):
+            yield path.parent, json.loads(path.read_text(encoding="utf-8"))
 
 
 def find_plugin(wanted):
-    for folder in (Path(wanted), ROOT / wanted, ROOT / "languages" / wanted, ROOT / "examples" / wanted):
+    for folder in (Path(wanted), ROOT / wanted, ROOT / "plugins" / wanted, ROOT / "examples" / wanted,
+                   ROOT / "languages" / wanted, ROOT / "languages" / wanted / "gain"):
         if (folder / "plugin.json").is_file():
             return folder.resolve()
-    names = ", ".join(p.name for p in plugin_folders())
-    sys.exit(f"hafen: no plugin '{wanted}'. Give a folder with a plugin.json, or one of: {names}")
+    names = ", ".join(p.name for p, _ in every_manifest() if p.parent.name in ("plugins", "examples"))
+    sys.exit(f"hafen: no plugin '{wanted}'. Give a folder with a plugin.json, a language (rust, "
+             f"rust/synth, ...) or one of: {names}")
+
+
+def au_code(plugin_id, taken):
+    """Four characters that tell Audio Units apart. Apple keeps all-lowercase ones to itself."""
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    signs = letters + letters.lower() + "0123456789"
+    for attempt in range(1000):
+        digest = hashlib.sha256(f"{plugin_id}/{attempt}".encode()).digest()
+        code = letters[digest[0] % 26] + "".join(signs[b % len(signs)] for b in digest[1:4])
+        if code not in taken:
+            return code
+
+
+def new(options):
+    words = [w for w in re.split(r"[-_ ]+", options.name) if w]
+    if not words or not re.fullmatch(r"[A-Za-z][A-Za-z0-9 _-]*", options.name):
+        sys.exit("hafen: a name starts with a letter and has letters, digits, spaces, - or _")
+    name = " ".join(w[:1].upper() + w[1:] for w in words)
+    file = name.replace(" ", "")
+    slug = "-".join(words).lower()
+    folder = ROOT / "plugins" / slug
+    plugin_id = options.id or f"com.example.{file.lower()}"
+
+    template = ROOT / "languages" / options.language / options.type
+    if not (template / "plugin.json").is_file():
+        sys.exit(f"hafen: there is no {options.type} starter in {options.language}")
+    if folder.exists():
+        sys.exit(f"hafen: {folder} exists already")
+    others = list(every_manifest())
+    for other, m in others:
+        if m["file"].lower() == file.lower() or m["id"] == plugin_id:
+            sys.exit(f"hafen: {other} already uses this name or id")
+
+    shutil.copytree(template, folder, ignore=shutil.ignore_patterns("target", "Cargo.lock", ".*"))
+    values = {"name": name, "id": plugin_id, "file": file,
+              "au_code": au_code(plugin_id, {m["au_code"] for _, m in others})}
+    path = folder / "plugin.json"
+    text = path.read_text(encoding="utf-8")
+    for key, value in values.items():  # the top level lines only, so the layout stays
+        text = re.sub(rf'^  "{key}": ".*?"', lambda _: f'  "{key}": {json.dumps(value)}', text, count=1, flags=re.M)
+    path.write_text(text, encoding="utf-8")
+    cargo = folder / "Cargo.toml"
+    if cargo.is_file():  # the package; the library stays "plugin"
+        cargo.write_text(re.sub(r'^name = ".*?"', f'name = "{slug}"', cargo.read_text(encoding="utf-8"),
+                                count=1, flags=re.M), encoding="utf-8")
+    manifest.load(folder)
+
+    say(f"created {folder.relative_to(ROOT).as_posix()}/")
+    say(f"next: {'python hafen' if os.name == 'nt' else './hafen'} dev {slug}")
+    say("before you share it, set your own id in plugin.json: hosts know the plugin by it")
 
 
 def dev(options):
@@ -246,8 +303,16 @@ def dev(options):
 def main():
     parser = argparse.ArgumentParser(prog="hafen", description="Klanghafen developer command")
     commands = parser.add_subparsers(required=True)
+    command = commands.add_parser("new", help="start a plugin in plugins/")
+    command.add_argument("name", help="for example my-synth")
+    command.add_argument("--language", "-l", required=True,
+                         choices=sorted(p.parent.name for p in ROOT.glob("languages/*/language.cmake")))
+    command.add_argument("--type", "-t", default="gain", choices=["gain", "sidechain", "synth"],
+                         help="what to start from (default gain)")
+    command.add_argument("--id", help="plugin id, for example com.yourname.mysynth")
+    command.set_defaults(run=new)
     command = commands.add_parser("dev", help="build one plugin and hot reload it on every change")
-    command.add_argument("plugin", help="a plugin folder, or its name in languages/ or examples/")
+    command.add_argument("plugin", help="a plugin folder, or its name in plugins/, examples/ or languages/")
     command.add_argument("--no-install", action="store_true", help="do not put the plugin in the CLAP folder")
     command.add_argument("--no-web", action="store_true", help="no browser preview")
     command.add_argument("--port", type=int, default=8321, help="browser preview port (default 8321)")

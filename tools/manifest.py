@@ -124,7 +124,7 @@ def cmake(m):
     au_type = "aumf" if m["type"] == "effect" and m["midi_in"] else TYPES[m["type"]]
     values = {
         "ID": m["id"], "NAME": m["name"], "FILE": m["file"], "AU_CODE": m["au_code"], "AU_TYPE": au_type,
-        "LANGUAGE": m["language"], "SOURCE": m["source"],
+        "TYPE": m["type"], "LANGUAGE": m["language"], "SOURCE": m["source"],
         "IN_CHANNELS": ",".join(str(b["channels"]) for b in m["inputs"]) or "0",
         "OUT_CHANNELS": ",".join(str(b["channels"]) for b in m["outputs"]),
     }

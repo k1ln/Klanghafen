@@ -1,0 +1,16 @@
+[package]
+name = "synth"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "plugin" # the build looks for plugin.wasm
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+strip = true
+
+[workspace]

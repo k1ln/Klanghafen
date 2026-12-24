@@ -22,17 +22,35 @@ Linux takes Faust and the WebView from the distribution
 Plugins land in `build/plugins/`, as CLAP, VST3 and (on macOS) Audio Unit, plus a standalone app
 where it can be built (on macOS this needs full Xcode).
 
+## Make your own plugin
+
+    ./hafen new my-synth --language zig --type synth      # Windows: python hafen ...
+    ./hafen dev my-synth
+
+`new` puts a copy of a starter into `plugins/my-synth/`, with its own name and ids. The build
+finds every folder there. `--language` is one of `assemblyscript`, `c`, `cpp`, `faust`, `nim`,
+`rust` and `zig`; each has the same three starters in `languages/<name>/`:
+
+| `--type` | What you get |
+|---|---|
+| `gain` | the smallest effect: one input, one parameter |
+| `sidechain` | a compressor with a sidechain input |
+| `synth` | an instrument: 8 voices, per-note tuning, pitch bend |
+
+All starters of a type pass the same audio test ([template_test.cpp](core/test/template_test.cpp)).
+
+Faust is a little different: [languages/faust/arch.c](languages/faust/arch.c) makes the plugin from
+the `.dsp`. `[id:N]` in a label is the parameter's id in plugin.json, and an instrument is one voice
+with `freq`, `gain` and `gate`.
+
 ## The examples
 
 | Folder | What it shows |
 |---|---|
-| [examples/compressor](examples/compressor) (Rust) | sidechain input, latency from lookahead, choices |
-| [examples/synth](examples/synth) (C++) | instrument: notes, per-note expression, pitch bend, tail |
-| `languages/*` | the same small gain in each of the seven languages |
+| [examples/compressor](examples/compressor) (Rust) | also lookahead: latency the DAW compensates |
+| [examples/synth](examples/synth) (C++) | also saw waves and per-note volume |
 
-To make your own, copy one of these folders into `examples/`, and give it its own `name`, `id`,
-`file` and `au_code` in plugin.json. A folder somewhere else is built with
-`cmake -B build -DHAFEN_PLUGINS=path/to/folder`.
+A plugin folder somewhere else is built with `cmake -B build -DHAFEN_PLUGINS=path/to/folder`.
 
 ## plugin.json
 
@@ -79,7 +97,8 @@ normally have WebView2 already.
 
     ./hafen dev compressor        # Windows: python hafen dev compressor
 
-Takes a plugin folder, or the name of one in `languages/` or `examples/`. It builds a development
+Takes a plugin folder, the name of one in `plugins/` or `examples/`, or a starter such as `rust` or
+`rust/synth`. It builds a development
 plugin, links it into your CLAP folder (a copy on Windows) and watches the folder. Save a file and the plugin in your DAW runs the new code, without being
 reloaded. Changes in `ui/` reload the plugin window. http://127.0.0.1:8321 is a browser preview
 with the same page and `.wasm`, a sidechain signal and a keyboard; it is not a WebCLAP build.
@@ -94,7 +113,8 @@ with the same page and `.wasm`, a sidechain signal and a keyboard; it is not a W
 
 ## Status
 
-- [x] One gain example in all seven languages, same output as native code
+- [x] Gain, sidechain compressor and synth in all seven languages, each type passing one test
+- [x] `hafen new` and `hafen dev`
 - [x] CLAP, VST3, AUv2: validators pass on macOS
 - [x] Sidechain, several buses, surround, MIDI, note expression, sample accurate automation,
       latency, tail, offline rendering (tested with a small CLAP host)
@@ -108,7 +128,6 @@ with the same page and `.wasm`, a sidechain signal and a keyboard; it is not a W
 ## Known limits
 
 - What each plugin format cannot do: [docs/formats.md](docs/formats.md).
-- Faust plugins are audio effects only: no notes.
 - Faust smoothers such as `si.smoo` fade in from zero after a restart.
 - iOS (AUv3) forbids generating code at run time, so it will need another way to run the wasm.
 

@@ -1,0 +1,15 @@
+{
+  "name": "Hafen Synth zig",
+  "id": "org.klanghafen.synth.zig",
+  "file": "HafenSynth_zig",
+  "au_code": "SyZg",
+  "type": "instrument",
+  "language": "zig",
+  "source": "synth.zig",
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [
+    { "id": 0, "name": "Attack", "min": 1, "max": 1000, "default": 5, "unit": "ms" },
+    { "id": 1, "name": "Release", "min": 5, "max": 2000, "default": 100, "unit": "ms" },
+    { "id": 2, "name": "Level", "min": -60, "max": 0, "default": -12, "unit": "dB" }
+  ]
+}
