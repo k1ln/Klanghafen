@@ -3,7 +3,11 @@
 #include <cmath>
 #include <cstdio>
 
+#include "choc/gui/choc_MessageLoop.h" // first: on Linux it brings in GTK, which the window header needs
 #include "choc/gui/choc_DesktopWindow.h"
+#if CHOC_LINUX
+#include <gtk/gtkx.h>
+#endif
 
 #include "editor.h"
 #include "files.h"
