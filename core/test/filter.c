@@ -6,7 +6,7 @@
 #include "hafen_dsp.h"
 
 enum { stages = 8 };
-static float buffers[2][HAFEN_MAX_FRAMES];
+static float input[2][HAFEN_MAX_FRAMES], output[2][HAFEN_MAX_FRAMES];
 static float z[2][stages][2];
 static float b0, b1, b2, a1, a2, gain = 1.0f;
 
@@ -21,11 +21,12 @@ void hafen_prepare(float sample_rate)
     memset(z, 0, sizeof z);
 }
 
-float* hafen_buffer(int channel) { return buffers[channel]; }
+float* hafen_input(int bus, int channel) { (void) bus; return input[channel]; }
+float* hafen_output(int bus, int channel) { (void) bus; return output[channel]; }
 
-void hafen_set_param(int index, float value)
+void hafen_set_param(int id, float value)
 {
-    if (index == 0)
+    if (id == 0)
         gain = powf(10.0f, value / 20.0f);
 }
 
@@ -33,13 +34,13 @@ void hafen_process(int frames)
 {
     for (int c = 0; c < 2; ++c)
         for (int i = 0; i < frames; ++i) {
-            float x = buffers[c][i];
+            float x = input[c][i];
             for (int s = 0; s < stages; ++s) {
                 const float y = b0 * x + z[c][s][0];
                 z[c][s][0] = b1 * x - a1 * y + z[c][s][1];
                 z[c][s][1] = b2 * x - a2 * y;
                 x = y;
             }
-            buffers[c][i] = x * gain;
+            output[c][i] = x * gain;
         }
 }

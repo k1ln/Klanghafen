@@ -1,0 +1,12 @@
+{
+  "name": "Hafen Gain c",
+  "id": "org.klanghafen.gain.c",
+  "file": "HafenGain_c",
+  "au_code": "GnC1",
+  "type": "effect",
+  "language": "c",
+  "source": "gain.c",
+  "inputs": [{ "name": "Input", "channels": 2 }],
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [{ "id": 0, "name": "Gain", "min": -60, "max": 12, "default": 0, "unit": "dB" }]
+}

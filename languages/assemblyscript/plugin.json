@@ -1,0 +1,12 @@
+{
+  "name": "Hafen Gain assemblyscript",
+  "id": "org.klanghafen.gain.assemblyscript",
+  "file": "HafenGain_assemblyscript",
+  "au_code": "GnAs",
+  "type": "effect",
+  "language": "assemblyscript",
+  "source": "gain.ts",
+  "inputs": [{ "name": "Input", "channels": 2 }],
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [{ "id": 0, "name": "Gain", "min": -60, "max": 12, "default": 0, "unit": "dB" }]
+}

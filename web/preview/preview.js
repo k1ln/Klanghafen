@@ -1,15 +1,43 @@
 // The page side of the preview: audio graph, controls, and asking the server for new builds.
 // The DSP itself runs in worklet.js, on the audio thread.
 const $ = id => document.getElementById(id);
-let context, node, source, fileBuffer, version = null, loads = 0;
-const values = [0]; // parameter values, as the plugin would hold them
+let context, node, fileBuffer, plugin, version = null, loads = 0;
+const playing = []; // the source of each input bus
+const values = new Map(); // parameter values by id, as the plugin would hold them
+
+const fetchText = async url => {
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) throw new Error(response.statusText);
+    return response.text();
+};
+
+// plugin.json decides what the page shows. It is read before the plugin's page is loaded.
+const ready = (async () => {
+    const text = await fetchText('plugin.json');
+    plugin = JSON.parse(text);
+    for (const p of plugin.params) values.set(p.id, p.default);
+    document.title = `${plugin.name}: preview`;
+    $('inputRow').hidden = !plugin.inputs.length;
+    $('sidechainRow').hidden = plugin.inputs.length < 2;
+    $('keysRow').hidden = plugin.type !== 'instrument';
+    [$('ui').width, $('ui').height] = plugin.window;
+    $('ui').src = 'ui/index.html';
+    // A changed plugin.json means other controls, buses or parameters.
+    setInterval(async () => {
+        if (await fetchText('plugin.json').catch(() => text) !== text) location.reload();
+    }, 1000);
+})();
 
 async function start() {
     $('start').disabled = true;
+    await ready;
     context = new AudioContext();
     await context.audioWorklet.addModule('worklet.js');
+    const channels = buses => buses.map(bus => bus.channels);
     node = new AudioWorkletNode(context, 'hafen-dsp', {
-        outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });
+        numberOfInputs: plugin.inputs.length,
+        outputChannelCount: [Math.min(plugin.outputs[0].channels, 32)],
+        processorOptions: { inputs: channels(plugin.inputs), outputs: channels(plugin.outputs) } });
     node.port.onmessage = ({ data }) => {
         if (data.loaded) $('status').textContent = `Loaded build ${++loads}.`;
         if (data.error) $('status').textContent = `DSP error: ${data.error}`;
@@ -21,44 +49,64 @@ async function start() {
     };
     node.connect(context.destination);
     values.forEach((value, param) => node.port.postMessage({ param, value }));
-    play();
+    plugin.inputs.forEach((_, bus) => play(bus));
     poll();
 }
 
-function play() {
-    if (!context) return;
-    source?.stop();
-    const choice = $('source').value;
+function noise(seconds) {
+    const buffer = context.createBuffer(1, context.sampleRate * seconds, context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() - 0.5) * 0.3;
+    return buffer;
+}
+
+// Short bursts twice a second, to see a sidechain work.
+function pulses() {
+    const buffer = context.createBuffer(1, context.sampleRate / 2, context.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < context.sampleRate * 0.1; i++)
+        samples[i] = Math.sin(2 * Math.PI * 60 * i / context.sampleRate);
+    return buffer;
+}
+
+// Bus 0 is the main input, bus 1 the sidechain.
+function play(bus) {
+    if (!context || !node || bus >= plugin.inputs.length) return;
+    playing[bus]?.stop();
+    playing[bus] = null;
+    const choice = $(bus ? 'sidechain' : 'source').value;
+    if (choice === 'none') return;
+    let source;
     if (choice === 'tone') {
         source = new OscillatorNode(context, { type: 'sawtooth', frequency: 110 });
-        source.connect(new GainNode(context, { gain: 0.2 })).connect(node);
+        source.connect(new GainNode(context, { gain: 0.2 })).connect(node, 0, bus);
     } else {
-        let buffer = fileBuffer;
-        if (choice === 'noise') {
-            buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
-            const samples = buffer.getChannelData(0);
-            for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() - 0.5) * 0.3;
-        }
+        const buffer = choice === 'noise' ? noise(1) : choice === 'pulse' ? pulses() : fileBuffer;
         source = new AudioBufferSourceNode(context, { buffer, loop: true });
-        source.connect(node);
+        source.connect(node, 0, bus);
     }
     source.start();
+    playing[bus] = source;
 }
 
 // The preview plays the plugin's part for ui/hafen.js, which runs in the frame.
-window.addEventListener('message', ({ source: from, origin, data }) => {
+window.addEventListener('message', async ({ source: from, origin, data }) => {
     if (from !== $('ui').contentWindow || origin !== location.origin || !data?.hafen) return;
-    const { id, op, index, value } = data.hafen;
-    if (op === 'set' && index < values.length) {
-        values[index] = value;
-        node?.port.postMessage({ param: index, value });
+    await ready;
+    const { id, op, param, value } = data.hafen;
+    if (op === 'set' && values.has(param)) {
+        values.set(param, value);
+        node?.port.postMessage({ param, value });
     }
-    from.postMessage({ hafenReply: { id, result: { values: [...values] } } }, origin);
+    const result = op === 'params'
+        ? { name: plugin.name, instrument: plugin.type === 'instrument', params: plugin.params }
+        : { values: plugin.params.map(p => values.get(p.id)) };
+    from.postMessage({ hafenReply: { id, result } }, origin);
 });
 
 async function poll() {
     try {
-        const latest = await (await fetch('version', { cache: 'no-store' })).text();
+        const latest = await fetchText('version');
         if (latest !== version) {
             const wasm = await (await fetch('dsp.wasm', { cache: 'no-store' })).arrayBuffer();
             node.port.postMessage({ wasm }, [wasm]);
@@ -71,8 +119,31 @@ async function poll() {
     setTimeout(poll, 300);
 }
 
+// The keyboard of an instrument: two computer keyboard rows, C4 to C5.
+const held = new Set();
+function note(key, on) {
+    if (on === held.has(key)) return;
+    held[on ? 'add' : 'delete'](key);
+    node?.port.postMessage({ note: { key, on } });
+    $('keys').children[key - 60].classList.toggle('down', on);
+}
+[...'awsedftgyhujk'].forEach((letter, i) => {
+    const key = 60 + i, button = document.createElement('button');
+    button.textContent = letter.toUpperCase();
+    button.className = [1, 3, 6, 8, 10].includes(i % 12) ? 'black' : '';
+    button.onpointerdown = () => note(key, true);
+    button.onpointerup = button.onpointerleave = () => note(key, false);
+    $('keys').append(button);
+    for (const [type, on] of [['keydown', true], ['keyup', false]])
+        window.addEventListener(type, event => {
+            if (plugin?.type === 'instrument' && !event.repeat && event.key.toLowerCase() === letter)
+                note(key, on);
+        });
+});
+
 $('start').onclick = () => start().catch(error => $('status').textContent = String(error));
-$('source').onchange = play;
+$('source').onchange = () => play(0);
+$('sidechain').onchange = () => play(1);
 $('file').onchange = async () => {
     const file = $('file').files[0];
     if (!file) return;
@@ -81,5 +152,5 @@ $('file').onchange = async () => {
     if (!$('source').querySelector('[value=file]'))
         $('source').add(new Option('Audio file', 'file'));
     $('source').value = 'file';
-    play();
+    play(0);
 };

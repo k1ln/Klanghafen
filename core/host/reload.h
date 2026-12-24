@@ -14,7 +14,7 @@ namespace hafen {
 
 class Reloader {
 public:
-    Reloader(std::string path, float sampleRate);
+    Reloader(std::string path, float sampleRate, Layout layout);
     ~Reloader();
 
     // The engine for the file as it was at construction, or nullptr if there was none.
@@ -35,6 +35,7 @@ private:
 
     const std::string path_;
     const float sampleRate_;
+    const Layout layout_;
     Stamp seen_;
     std::unique_ptr<Engine> first_;
     std::atomic<Engine*> next_ { nullptr }; // built, not yet taken

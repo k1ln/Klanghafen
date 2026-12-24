@@ -2,10 +2,12 @@
 
 #include <cstring>
 
+#include "plugin_manifest.h" // generated
+
 namespace hafen {
 namespace {
 
-constexpr int width = 420, height = 240;
+constexpr int width = manifest::windowWidth, height = manifest::windowHeight;
 
 #if defined(_WIN32)
 const char* const windowApi = CLAP_WINDOW_API_WIN32;

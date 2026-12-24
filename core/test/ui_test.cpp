@@ -15,10 +15,14 @@
 namespace {
 
 const char* const testPage = R"(<!DOCTYPE html><meta charset="utf-8"><script src="hafen.js"></script><script>
-  hafen.onChange((index, value) => {
-    if (index === 0 && value === -20) { hafen.begin(0); hafen.set(0, -21.5); hafen.end(0); }
+  hafen.onChange((id, value) => {
+    if (id === 7 && value === -20) { hafen.begin(7); hafen.set(7, -21.5); hafen.end(7); }
   });
 </script>)";
+
+// One parameter, with an id that is not its position in the list.
+const char* const testInfo
+    = R"({"name":"Test","params":[{"id":7,"name":"Gain","min":-60,"max":12,"default":0,"unit":"dB"}]})";
 
 void* parentOf(choc::ui::DesktopWindow& window)
 {
@@ -71,10 +75,12 @@ int main()
             return hafen::ui::File { testPage, "text/html" };
         return hafen::ui::file(path);
     };
-    test.call = [&](const std::string& op, int index, double value) {
-        if (index == 0 && op == "begin" && steps == 0) steps = 1;
-        if (index == 0 && op == "set" && value == -21.5 && steps == 1) steps = 2;
-        if (index == 0 && op == "end" && steps == 2) done = true;
+    test.call = [&](const std::string& op, int id, double value) {
+        if (op == "params")
+            return std::string(testInfo);
+        if (id == 7 && op == "begin" && steps == 0) steps = 1;
+        if (id == 7 && op == "set" && value == -21.5 && steps == 1) steps = 2;
+        if (id == 7 && op == "end" && steps == 2) done = true;
         return std::string("{\"values\":[-20.0]}");
     };
     int failures = !run("page and plugin talk both ways", std::move(test), done);
@@ -85,6 +91,8 @@ int main()
     hafen::ui::Callbacks real;
     real.file = hafen::ui::file;
     real.call = [&](const std::string& op, int, double) {
+        if (op == "params")
+            return std::string(testInfo);
         if (op == "state" && ++polls >= 5)
             polled = true;
         return std::string("{\"values\":[-6.0]}");

@@ -1,0 +1,12 @@
+{
+  "name": "Hafen Gain nim",
+  "id": "org.klanghafen.gain.nim",
+  "file": "HafenGain_nim",
+  "au_code": "GnNm",
+  "type": "effect",
+  "language": "nim",
+  "source": "gain.nim",
+  "inputs": [{ "name": "Input", "channels": 2 }],
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [{ "id": 0, "name": "Gain", "min": -60, "max": 12, "default": 0, "unit": "dB" }]
+}

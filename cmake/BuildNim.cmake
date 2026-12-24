@@ -9,7 +9,16 @@ execute_process(COMMAND ${NIM} c --compileOnly --hints:off --skipUserCfg --skipP
 file(GLOB c_files ${CACHE}/*.c)
 get_filename_component(bin ${NIM} DIRECTORY)
 string(REPLACE "|" ";" flags "${FLAGS}")
-foreach(f prepare buffer set_param process)
-    list(APPEND flags -Wl,--export=hafen_${f})
+# The functions of core/hafen_dsp.h that the module has. Zig's linker must be told each by name.
+set(code "")
+foreach(file ${c_files})
+    file(READ ${file} text)
+    string(APPEND code "${text}")
+endforeach()
+foreach(f prepare input output set_param process reset note_on note_off note_expression midi midi_out
+          transport set_offline latency tail)
+    if(code MATCHES ", hafen_${f}\\)")
+        list(APPEND flags -Wl,--export=hafen_${f})
+    endif()
 endforeach()
 execute_process(COMMAND ${ZIG} cc ${flags} -I ${bin}/../lib -o ${OUT} ${c_files} COMMAND_ERROR_IS_FATAL ANY)

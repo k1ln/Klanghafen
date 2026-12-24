@@ -16,7 +16,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(HAFEN_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 set(HAFEN_TOOLS ${CMAKE_SOURCE_DIR}/build/tools)
 set(HAFEN_LANGUAGES "c;cpp;rust;zig;assemblyscript;nim;faust" CACHE STRING
-    "Which languages/ folders to build. Narrow it if you lack a compiler.")
+    "Languages whose plugins are built. Narrow it if you lack a compiler.")
+set(HAFEN_PLUGINS "" CACHE STRING
+    "Plugin folders to build. Empty: every folder in languages/ and examples/ with a plugin.json.")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 option(HAFEN_DEV "Development plugins: they reload <build>/live/<name>.wasm when it changes. Never ship them." OFF)
 
 if(NOT EXISTS ${HAFEN_TOOLS}/zig)

@@ -1,10 +1,12 @@
-## Gain in Nim. The contract is in core/hafen_dsp.h.
+## Gain in Nim. The contract is in core/hafen_dsp.h, the parameters are in plugin.json.
 import std/math
 
 const maxFrames = 1024
 
+type Stereo = array[2, array[maxFrames, float32]]
+
 var
-  buffers: array[2, array[maxFrames, float32]]
+  inputs, outputs: Stereo
   db: float32 = 0 # parameter 0
   current: float32 = 1
   snap = true
@@ -21,11 +23,14 @@ proc hafenPrepare(sampleRate: cfloat) {.exportc: "hafen_prepare", cdecl.} =
     started = true
   snap = true
 
-proc hafenBuffer(channel: cint): ptr float32 {.exportc: "hafen_buffer", cdecl.} =
-  addr buffers[channel][0]
+proc hafenInput(bus, channel: cint): ptr float32 {.exportc: "hafen_input", cdecl.} =
+  addr inputs[channel][0]
 
-proc hafenSetParam(index: cint, value: cfloat) {.exportc: "hafen_set_param", cdecl.} =
-  if index == 0:
+proc hafenOutput(bus, channel: cint): ptr float32 {.exportc: "hafen_output", cdecl.} =
+  addr outputs[channel][0]
+
+proc hafenSetParam(id: cint, value: cfloat) {.exportc: "hafen_set_param", cdecl.} =
+  if id == 0:
     db = value
 
 proc hafenProcess(frames: cint) {.exportc: "hafen_process", cdecl.} =
@@ -36,5 +41,5 @@ proc hafenProcess(frames: cint) {.exportc: "hafen_process", cdecl.} =
   let step = (target - current) / float32(frames)
   for c in 0 .. 1:
     for i in 0 ..< frames:
-      buffers[c][i] *= current + step * float32(i + 1)
+      outputs[c][i] = inputs[c][i] * (current + step * float32(i + 1))
   current = target

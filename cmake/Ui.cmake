@@ -1,16 +1,31 @@
-# hafen_ui: the plugin window, and the files of ui/ built into the plugin.
+# hafen_ui: the plugin window. hafen_ui_files(): the pages built into one plugin.
 set(_ui_gen ${CMAKE_BINARY_DIR}/generated/ui)
-file(GLOB_RECURSE _ui_files CONFIGURE_DEPENDS ${HAFEN_ROOT}/ui/*)
-add_custom_command(OUTPUT ${_ui_gen}/ui_files.h
-    COMMAND ${CMAKE_COMMAND} -DDIR=${HAFEN_ROOT}/ui -DOUT=${_ui_gen}/ui_files.h -P ${HAFEN_ROOT}/cmake/EmbedUi.cmake
-    DEPENDS ${_ui_files} ${HAFEN_ROOT}/cmake/EmbedUi.cmake VERBATIM)
-
-add_library(hafen_ui STATIC ${HAFEN_ROOT}/core/ui/files.cpp ${_ui_gen}/ui_files.h)
-target_include_directories(hafen_ui PUBLIC ${HAFEN_ROOT}/core/ui ${choc_SOURCE_DIR} PRIVATE ${_ui_gen})
+add_library(hafen_ui STATIC)
+target_include_directories(hafen_ui PUBLIC ${HAFEN_ROOT}/core/ui ${choc_SOURCE_DIR})
 set_target_properties(hafen_ui PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
-if(HAFEN_DEV) # the page is read from ui/ and reloads when it changes
-    target_compile_definitions(hafen_ui PRIVATE HAFEN_DEV_UI="${HAFEN_ROOT}/ui")
-endif()
+
+# hafen_ui_files(<target> <plugin folder> <folder for generated files>)
+# The pages of the plugin's ui/ folder, where it has one, over those of ui/.
+function(hafen_ui_files target dir gen)
+    set(dirs ${HAFEN_ROOT}/ui)
+    if(EXISTS ${dir}/ui)
+        set(dirs ${dir}/ui ${dirs})
+    endif()
+    set(files "")
+    foreach(folder IN LISTS dirs)
+        file(GLOB_RECURSE found CONFIGURE_DEPENDS ${folder}/*)
+        list(APPEND files ${found})
+    endforeach()
+    list(JOIN dirs "|" joined)
+    add_custom_command(OUTPUT ${gen}/ui_files.h
+        COMMAND ${CMAKE_COMMAND} "-DDIRS=${joined}" -DOUT=${gen}/ui_files.h -P ${HAFEN_ROOT}/cmake/EmbedUi.cmake
+        DEPENDS ${files} ${HAFEN_ROOT}/cmake/EmbedUi.cmake VERBATIM)
+    target_sources(${target} PRIVATE ${HAFEN_ROOT}/core/ui/files.cpp ${gen}/ui_files.h)
+    target_include_directories(${target} PRIVATE ${gen})
+    if(HAFEN_DEV) # the page is read from these folders and reloads when it changes
+        target_compile_definitions(${target} PRIVATE HAFEN_DEV_UI="${joined}")
+    endif()
+endfunction()
 
 if(APPLE)
     target_sources(hafen_ui PRIVATE ${HAFEN_ROOT}/core/ui/editor_native.cpp)
@@ -32,11 +47,13 @@ else()
                 -P ${HAFEN_ROOT}/cmake/Embed.cmake
         DEPENDS hafen_ui_helper ${HAFEN_ROOT}/cmake/Embed.cmake VERBATIM)
     target_sources(hafen_ui PRIVATE ${HAFEN_ROOT}/core/ui/editor_linux.cpp ${_ui_gen}/ui_helper.h)
+    target_include_directories(hafen_ui PRIVATE ${_ui_gen})
 endif()
 
 # Opens a real WebView. Linux needs a display (xvfb-run).
 add_executable(ui_test ${HAFEN_ROOT}/core/test/ui_test.cpp)
 target_link_libraries(ui_test PRIVATE hafen_ui)
+hafen_ui_files(ui_test ${HAFEN_ROOT}/core/test ${CMAKE_BINARY_DIR}/generated/ui_test)
 if(UNIX AND NOT APPLE)
     target_link_libraries(ui_test PRIVATE PkgConfig::HAFEN_GTK PkgConfig::HAFEN_WEBKIT)
 endif()

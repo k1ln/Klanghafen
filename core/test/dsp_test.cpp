@@ -7,7 +7,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -18,6 +17,8 @@
 namespace {
 
 constexpr int frames = 4096 + 17; // longer than HAFEN_MAX_FRAMES, and uneven
+
+const hafen::Layout stereo { { 2 }, { 2 } };
 
 struct Signal {
     std::vector<float> left = std::vector<float>(frames), right = std::vector<float>(frames);
@@ -32,16 +33,25 @@ struct Signal {
     }
 };
 
+// Runs the first `length` frames of `in` through the engine, in pieces it can take.
+bool process(hafen::Engine& engine, const Signal& in, Signal& out, int length)
+{
+    const float* const from[] { in.left.data(), in.right.data() };
+    float* const to[] { out.left.data(), out.right.data() };
+    for (int at = 0; at < length; at += HAFEN_MAX_FRAMES)
+        if (!engine.process(from, to, at, std::min(HAFEN_MAX_FRAMES, length - at)))
+            return false;
+    return true;
+}
+
 // Sets the parameter, lets smoothing settle, returns the output of one more run.
 bool render(hafen::Engine& engine, float db, const Signal& in, Signal& out)
 {
     if (!engine.setParam(0, db))
         return false;
-    for (int i = 0; i < 40; ++i) {
-        out = in;
-        if (!engine.process(out.left.data(), out.right.data(), frames))
+    for (int i = 0; i < 40; ++i)
+        if (!process(engine, in, out, frames))
             return false;
-    }
     return true;
 }
 
@@ -58,17 +68,13 @@ float difference(const Signal& a, const Signal& b, float scaleB = 1.0f)
 double nanosPerFrame(hafen::Engine& engine, int block)
 {
     const Signal in;
-    Signal io;
+    Signal out;
     double best = 1e30;
     for (int round = 0; round < 7; ++round) {
         const int blocks = 2'000'000 / block;
         const auto start = std::chrono::steady_clock::now();
-        for (int i = 0; i < blocks; ++i) {
-            // Fresh input each time, so no engine ends up crunching tiny numbers.
-            std::memcpy(io.left.data(), in.left.data(), sizeof(float) * static_cast<std::size_t>(block));
-            std::memcpy(io.right.data(), in.right.data(), sizeof(float) * static_cast<std::size_t>(block));
-            engine.process(io.left.data(), io.right.data(), block);
-        }
+        for (int i = 0; i < blocks; ++i)
+            process(engine, in, out, block);
         const std::chrono::duration<double, std::nano> took = std::chrono::steady_clock::now() - start;
         best = std::min(best, took.count() / (static_cast<double>(blocks) * block));
     }
@@ -89,9 +95,10 @@ int checkTraps(const char* wasmPath)
     int failures = 0;
     for (int mode = 1; mode <= 3; ++mode) {
         auto engine = loadWasm(wasmPath);
-        Signal io;
-        const bool caught = engine && engine->prepare(48000.0f) && engine->setParam(0, static_cast<float>(mode))
-            && !engine->process(io.left.data(), io.right.data(), 64);
+        const Signal in;
+        Signal out;
+        const bool caught = engine && engine->prepare(48000.0f, stereo) && engine->setParam(0, static_cast<float>(mode))
+            && !process(*engine, in, out, 64);
         failures += !caught;
         std::printf("%s %s caught\n", caught ? "ok  " : "FAIL", faults[mode - 1]);
     }
@@ -122,7 +129,7 @@ int main(int argc, char** argv)
     Signal reference[2];
     int failures = 0;
     for (auto& [name, engine] : entries) {
-        if (!engine || !engine->prepare(48000.0f)) {
+        if (!engine || !engine->prepare(48000.0f, stereo)) {
             std::printf("FAIL %s: does not start\n", name);
             return 1;
         }

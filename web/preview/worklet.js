@@ -1,13 +1,15 @@
 // Runs a DSP module (the contract in core/hafen_dsp.h) on the browser's audio thread.
 class HafenDsp extends AudioWorkletProcessor {
-    constructor() {
+    constructor({ processorOptions }) {
         super();
+        this.layout = processorOptions; // channels of each input and output bus
         this.dsp = null;
         this.params = new Map();
         this.peak = 0;
         this.blocks = 0;
         this.port.onmessage = ({ data }) => {
             if (data.wasm) this.load(data.wasm);
+            else if (data.note) this.note(data.note);
             else {
                 this.params.set(data.param, data.value);
                 this.dsp?.hafen_set_param(data.param, data.value);
@@ -19,7 +21,7 @@ class HafenDsp extends AudioWorkletProcessor {
         try {
             const dsp = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
             dsp.hafen_prepare(sampleRate);
-            for (const [index, value] of this.params) dsp.hafen_set_param(index, value);
+            for (const [id, value] of this.params) dsp.hafen_set_param(id, value);
             this.dsp = dsp;
             this.port.postMessage({ loaded: true });
         } catch (error) { // keep the previous module
@@ -27,19 +29,27 @@ class HafenDsp extends AudioWorkletProcessor {
         }
     }
 
+    note({ key, on }) {
+        if (on) this.dsp?.hafen_note_on?.(key, 0, key, 0.8);
+        else this.dsp?.hafen_note_off?.(key, 0, key, 0);
+    }
+
     process(inputs, outputs) {
-        const input = inputs[0], output = outputs[0], frames = output[0].length;
+        const output = outputs[0], frames = output[0].length;
         if (this.dsp) {
             try {
                 // A view per block: the module's memory can grow and move.
-                const channel = c => new Float32Array(this.dsp.memory.buffer, this.dsp.hafen_buffer(c), frames);
-                for (let c = 0; c < 2; c++) {
-                    const samples = input[c] ?? input[0];
-                    if (samples) channel(c).set(samples);
-                    else channel(c).fill(0);
-                }
+                const view = address => new Float32Array(this.dsp.memory.buffer, address >>> 0, frames);
+                this.layout.inputs.forEach((channels, bus) => {
+                    for (let c = 0; c < channels; c++) {
+                        const samples = inputs[bus]?.[c] ?? inputs[bus]?.[0];
+                        const into = view(this.dsp.hafen_input(bus, c));
+                        if (samples) into.set(samples);
+                        else into.fill(0);
+                    }
+                });
                 this.dsp.hafen_process(frames);
-                for (let c = 0; c < output.length; c++) output[c].set(channel(c));
+                for (let c = 0; c < output.length; c++) output[c].set(view(this.dsp.hafen_output(0, c)));
             } catch (error) { // a crashed module is silent until the next build
                 this.dsp = null;
                 for (const samples of output) samples.fill(0);

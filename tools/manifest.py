@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Turns a plugin's plugin.json into what the build needs. Run by CMake.
+
+    manifest.py <plugin folder> <header to write> <cmake file to write>
+"""
+import json
+import sys
+from pathlib import Path
+
+TYPES = {"effect": "aufx", "instrument": "aumu"}  # an effect with MIDI input becomes "aumf"
+
+
+def fail(message):
+    sys.exit(f"plugin.json: {message}")
+
+
+def c(text):
+    """A C string literal."""
+    return json.dumps(str(text), ensure_ascii=False)
+
+
+def number(value, what):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        fail(f"{what} must be a number, not {value!r}")
+    return float(value)
+
+
+def load(folder):
+    path = folder / "plugin.json"
+    try:
+        m = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        fail(f"{path}: {error}")
+    for key in ("name", "id", "file", "au_code", "type", "language", "source"):
+        if not isinstance(m.get(key), str) or not m[key]:
+            fail(f'{path}: "{key}" is missing')
+    if m["type"] not in TYPES:
+        fail(f'"type" must be one of {", ".join(TYPES)}')
+    if len(m["au_code"]) != 4 or not m["au_code"].isalnum():
+        fail('"au_code" must be four letters or digits')
+    if not (folder / m["source"]).is_file():
+        fail(f'no source file {folder / m["source"]}')
+
+    for side in ("inputs", "outputs"):
+        buses = m.setdefault(side, [])
+        if len(buses) > 8:
+            fail(f'at most 8 {side}')
+        for bus in buses:
+            if bus.get("channels") not in range(1, 17) or not bus.get("name"):
+                fail(f'each of "{side}" needs a "name" and 1..16 "channels"')
+    if not m["outputs"]:
+        fail('"outputs" needs at least one bus')
+    if m["type"] == "effect" and not m["inputs"]:
+        fail('an effect needs "inputs"')
+
+    ids = set()
+    params = m.setdefault("params", [])
+    for p in params:
+        if not isinstance(p.get("id"), int) or p["id"] < 0 or p["id"] in ids or not p.get("name"):
+            fail('each parameter needs a "name" and its own "id" (0, 1, 2 ...)')
+        ids.add(p["id"])
+        labels = p.get("labels")
+        if labels is not None:  # a choice: the value is the label's number
+            if not isinstance(labels, list) or len(labels) < 2:
+                fail(f'{p["name"]}: "labels" needs at least two entries')
+            p["min"], p["max"], p["steps"] = 0, len(labels) - 1, True
+            p.setdefault("default", 0)
+        low, high, default = (number(p.get(k), f'{p["name"]}: "{k}"') for k in ("min", "max", "default"))
+        if not (low < high and low <= default <= high):
+            fail(f'{p["name"]}: needs min < max and a default between them')
+    window = m.setdefault("window", [420, max(220, 90 + 34 * len(params))])
+    if len(window) != 2 or not all(isinstance(n, int) and 100 <= n <= 4000 for n in window):
+        fail('"window" must be [width, height]')
+    m.setdefault("midi_in", m["type"] == "instrument")
+    m.setdefault("midi_out", False)
+    return m
+
+
+def header(m):
+    lines = [
+        "// Generated from plugin.json by tools/manifest.py.",
+        "#pragma once",
+        "#include <array>",
+        "#include <cstdint>",
+        "",
+        "namespace hafen::manifest {",
+        "",
+        f"inline constexpr const char* id = {c(m['id'])};",
+        f"inline constexpr const char* name = {c(m['name'])};",
+    ]
+    for key, value in (("instrument", m["type"] == "instrument"), ("midiIn", m["midi_in"]),
+                       ("midiOut", m["midi_out"])):
+        lines.append(f"inline constexpr bool {key} = {'true' if value else 'false'};")
+    lines.append(f"inline constexpr int windowWidth = {m['window'][0]}, windowHeight = {m['window'][1]};")
+
+    lines += ["", "struct Bus { const char* name; int channels; };"]
+    for side in ("inputs", "outputs"):
+        entries = "".join(f"\n    Bus {{ {c(b['name'])}, {b['channels']} }}," for b in m[side])
+        lines.append(f"inline constexpr std::array<Bus, {len(m[side])}> {side} {{{{{entries} }}}};")
+
+    lines += ["", "struct Param {", "    std::uint32_t id;", "    const char* name;",
+              "    double min, max, def;", "    const char* unit;", "    bool stepped;",
+              "    const char* const* labels; // nullptr unless the parameter is a choice", "};"]
+    entries = []
+    for p in m["params"]:
+        labels = "nullptr"
+        if p.get("labels"):
+            labels = f"labels{p['id']}"
+            lines.append(f"inline constexpr const char* {labels}[] = {{ {', '.join(map(c, p['labels']))} }};")
+        entries.append(f"\n    Param {{ {p['id']}, {c(p['name'])}, {float(p['min'])!r}, {float(p['max'])!r}, "
+                       f"{float(p['default'])!r}, {c(p.get('unit', ''))}, "
+                       f"{'true' if p.get('steps') else 'false'}, {labels} }},")
+    lines.append(f"inline constexpr std::array<Param, {len(entries)}> params {{{{{''.join(entries)} }}}};")
+
+    # For the plugin's page: hafen.params() returns this.
+    described = json.dumps({"name": m["name"], "instrument": m["type"] == "instrument", "params": m["params"]},
+                           ensure_ascii=False)
+    lines += ["", f'inline constexpr const char* paramsJson = R"hafen({described})hafen";',
+              "", "} // namespace hafen::manifest", ""]
+    return "\n".join(lines)
+
+
+def cmake(m):
+    au_type = "aumf" if m["type"] == "effect" and m["midi_in"] else TYPES[m["type"]]
+    values = {
+        "ID": m["id"], "NAME": m["name"], "FILE": m["file"], "AU_CODE": m["au_code"], "AU_TYPE": au_type,
+        "LANGUAGE": m["language"], "SOURCE": m["source"],
+        "IN_CHANNELS": ",".join(str(b["channels"]) for b in m["inputs"]) or "0",
+        "OUT_CHANNELS": ",".join(str(b["channels"]) for b in m["outputs"]),
+    }
+    return "".join(f"set(PLUGIN_{key} [==[{value}]==])\n" for key, value in values.items())
+
+
+def write(path, text):
+    """Only if it changed, so nothing is rebuilt for no reason."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists() or path.read_text(encoding="utf-8") != text:
+        path.write_text(text, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    folder, header_file, cmake_file = sys.argv[1:]
+    manifest = load(Path(folder))
+    write(header_file, header(manifest))
+    write(cmake_file, cmake(manifest))

@@ -16,6 +16,7 @@ namespace fs = std::filesystem;
 namespace {
 
 const char* const live = "reload_live.wasm";
+const hafen::Layout stereo { { 2 }, { 2 } };
 int failures = 0;
 
 void check(bool ok, const char* what)
@@ -48,8 +49,11 @@ bool await(hafen::Reloader& reloader, std::unique_ptr<hafen::Engine>& engine, in
 // The last output sample for a constant input of 0.5, or NaN if processing failed.
 float level(hafen::Engine* engine, float param)
 {
-    std::vector<float> left(64, 0.5f), right(64, 0.5f);
-    if (!engine || !engine->setParam(0, param) || !engine->process(left.data(), right.data(), 64))
+    const std::vector<float> in(64, 0.5f);
+    std::vector<float> left(64), right(64);
+    const float* const from[] { in.data(), in.data() };
+    float* const to[] { left.data(), right.data() };
+    if (!engine || !engine->setParam(0, param) || !engine->process(from, to, 0, 64))
         return std::nanf("");
     return left.back();
 }
@@ -71,7 +75,7 @@ int main(int argc, char** argv)
         return 2;
     }
     fs::remove(live);
-    hafen::Reloader reloader(live, 48000.0f);
+    hafen::Reloader reloader(live, 48000.0f, stereo);
     std::unique_ptr<hafen::Engine> engine = reloader.first();
     check(!engine, "nothing to load yet");
 
@@ -89,7 +93,7 @@ int main(int argc, char** argv)
     publish(argv[1]);
     check(await(reloader, engine, 5000) && isGain(engine.get()), "the next good build recovers");
 
-    check(hafen::Reloader(live, 48000.0f).first() != nullptr, "an existing file is loaded at once");
+    check(hafen::Reloader(live, 48000.0f, stereo).first() != nullptr, "an existing file is loaded at once");
     fs::remove(live);
     return failures ? 1 : 0;
 }

@@ -44,21 +44,26 @@ if(APPLE)
     endif()
 endif()
 
-# hafen_add_plugin(<target> WASM <file> WASM_TARGET <target> ID <clap id> NAME <name> AU_CODE <4 chars>)
+# hafen_add_plugin(<target> WASM <file> WASM_TARGET <target> ID <clap id> NAME <name> AU_CODE <4 chars>
+#                  AU_TYPE <aufx|aumf|aumu> DIR <plugin folder> GENERATED <folder with plugin_manifest.h>)
 function(hafen_add_plugin target)
-    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "WASM;WASM_TARGET;ID;NAME;AU_CODE" "")
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "WASM;WASM_TARGET;ID;NAME;AU_CODE;AU_TYPE;DIR;GENERATED" "")
 
     # The module is compiled into the binary: a .clap on Windows and Linux is a single file.
-    set(gen ${CMAKE_BINARY_DIR}/generated/${target})
+    set(gen ${ARG_GENERATED})
     add_custom_command(OUTPUT ${gen}/dsp_wasm.h
         COMMAND ${CMAKE_COMMAND} -DIN=${ARG_WASM} -DOUT=${gen}/dsp_wasm.h -P ${HAFEN_ROOT}/cmake/Embed.cmake
         DEPENDS ${ARG_WASM} ${HAFEN_ROOT}/cmake/Embed.cmake VERBATIM)
 
-    add_library(${target}_impl STATIC ${HAFEN_ROOT}/core/host/clap_plugin.cpp ${HAFEN_ROOT}/core/host/gui.cpp
+    set(host ${HAFEN_ROOT}/core/host)
+    add_library(${target}_impl STATIC ${host}/clap_plugin.cpp ${host}/process.cpp ${host}/ports.cpp ${host}/gui.cpp
         ${gen}/dsp_wasm.h)
+    hafen_ui_files(${target}_impl ${ARG_DIR} ${gen})
+    if(MSVC) # names in plugin.json may be any language
+        target_compile_options(${target}_impl PRIVATE /utf-8)
+    endif()
     add_dependencies(${target}_impl ${ARG_WASM_TARGET})
-    target_include_directories(${target}_impl PRIVATE ${gen})
-    target_compile_definitions(${target}_impl PRIVATE HAFEN_PLUGIN_ID="${ARG_ID}" HAFEN_PLUGIN_NAME="${ARG_NAME}")
+    target_include_directories(${target}_impl PRIVATE ${gen} ${clap_wrapper_SOURCE_DIR}/include) # clapwrapper/vst3.h
     target_link_libraries(${target}_impl PUBLIC hafen_host hafen_ui clap)
     if(HAFEN_DEV)
         cmake_path(GET ARG_WASM FILENAME live)
@@ -88,7 +93,7 @@ function(hafen_add_plugin target)
         AUV2_MANUFACTURER_NAME "Klanghafen"
         AUV2_MANUFACTURER_CODE "Klhf"
         AUV2_SUBTYPE_CODE "${ARG_AU_CODE}"
-        AUV2_INSTRUMENT_TYPE "aufx"
+        AUV2_INSTRUMENT_TYPE "${ARG_AU_TYPE}"
         ${standalone})
 
     if(APPLE)

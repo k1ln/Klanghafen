@@ -1,0 +1,16 @@
+{
+  "name": "Hafen Synth",
+  "id": "org.klanghafen.synth",
+  "file": "HafenSynth",
+  "au_code": "Syn1",
+  "type": "instrument",
+  "language": "cpp",
+  "source": "synth.cpp",
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [
+    { "id": 0, "name": "Wave", "labels": ["Sine", "Saw"], "default": 1 },
+    { "id": 1, "name": "Attack", "min": 1, "max": 1000, "default": 5, "unit": "ms" },
+    { "id": 2, "name": "Release", "min": 5, "max": 2000, "default": 200, "unit": "ms" },
+    { "id": 3, "name": "Level", "min": -60, "max": 0, "default": -12, "unit": "dB" }
+  ]
+}

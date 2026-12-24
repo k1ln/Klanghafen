@@ -6,8 +6,9 @@
 #include <fstream>
 #include <iterator>
 #include <system_error>
+#include <vector>
 #else
-#include "ui_files.h" // generated from ui/: uiFiles[]
+#include "ui_files.h" // generated from the UI folders: uiFiles[]
 #endif
 
 namespace hafen::ui {
@@ -34,19 +35,26 @@ std::optional<File> file(const std::string& path)
     const std::string name = path == "/" ? "index.html" : path.substr(1);
 #ifdef HAFEN_DEV_UI
     namespace fs = std::filesystem;
+    std::vector<fs::path> folders; // "first|second": the first that has a file wins
+    for (std::string all = HAFEN_DEV_UI; !all.empty();) {
+        const auto bar = all.find('|');
+        folders.emplace_back(all.substr(0, bar));
+        all = bar == std::string::npos ? std::string() : all.substr(bar + 1);
+    }
     std::error_code error;
     if (name == "stamp") {
         long long latest = 0;
-        for (const auto& entry : fs::recursive_directory_iterator(HAFEN_DEV_UI, error))
-            latest = std::max(latest, static_cast<long long>(entry.last_write_time(error).time_since_epoch().count()));
+        for (const auto& folder : folders)
+            for (const auto& entry : fs::recursive_directory_iterator(folder, error))
+                latest = std::max(latest, static_cast<long long>(entry.last_write_time(error).time_since_epoch().count()));
         return File { std::to_string(latest), "text/plain" };
     }
     if (name.find("..") != std::string::npos || fs::path(name).has_root_path())
         return {};
-    std::ifstream in(fs::path(HAFEN_DEV_UI) / name, std::ios::binary);
-    if (!in)
-        return {};
-    return File { { std::istreambuf_iterator<char>(in), {} }, typeOf(name) };
+    for (const auto& folder : folders)
+        if (std::ifstream in { folder / name, std::ios::binary })
+            return File { { std::istreambuf_iterator<char>(in), {} }, typeOf(name) };
+    return {};
 #else
     if (name == "stamp")
         return File { "0", "text/plain" };

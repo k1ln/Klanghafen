@@ -11,9 +11,10 @@
 
 namespace hafen {
 
-Reloader::Reloader(std::string path, float sampleRate)
+Reloader::Reloader(std::string path, float sampleRate, Layout layout)
     : path_(std::move(path))
     , sampleRate_(sampleRate)
+    , layout_(std::move(layout))
 {
     seen_ = stamp(); // before loading, so a change during the load is not missed
     if (seen_.size)
@@ -62,7 +63,7 @@ std::unique_ptr<Engine> Reloader::load() const
     std::ifstream file(path_, std::ios::binary);
     const std::vector<std::uint8_t> wasm { std::istreambuf_iterator<char>(file), {} };
     auto engine = makeWasmtimeEngine(wasm.data(), wasm.size());
-    if (engine && !engine->prepare(sampleRate_))
+    if (engine && !engine->prepare(sampleRate_, layout_))
         engine.reset();
     return engine;
 }

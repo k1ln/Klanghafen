@@ -9,11 +9,22 @@
 <<includeIntrinsic>>
 <<includeclass>>
 
-enum { max_params = 128 };
+// Channels per bus, from plugin.json (set by language.cmake).
+static const int in_buses[] = { HAFEN_IN_CHANNELS }, out_buses[] = { HAFEN_OUT_CHANNELS };
+
+enum { max_params = 128, max_channels = 32 };
 static mydsp dsp;
-static float input[2][HAFEN_MAX_FRAMES], output[2][HAFEN_MAX_FRAMES];
+static float input[max_channels][HAFEN_MAX_FRAMES], output[max_channels][HAFEN_MAX_FRAMES];
 static FAUSTFLOAT* zones[max_params];
 static int zone_count;
+
+// Faust counts channels through; a bus starts after those before it.
+static int flat(const int* buses, int bus, int channel)
+{
+    for (int b = 0; b < bus; ++b)
+        channel += buses[b];
+    return channel;
+}
 
 static void add(FAUSTFLOAT* zone) { if (zone_count < max_params) zones[zone_count++] = zone; }
 static void button(void* u, const char* l, FAUSTFLOAT* z) { add(z); }
@@ -41,19 +52,22 @@ void hafen_prepare(float sample_rate)
     buildUserInterfacemydsp(&dsp, &glue);
 }
 
-float* hafen_buffer(int channel) { return input[channel]; }
+float* hafen_input(int bus, int channel) { return input[flat(in_buses, bus, channel)]; }
+float* hafen_output(int bus, int channel) { return output[flat(out_buses, bus, channel)]; }
 
-void hafen_set_param(int index, float value)
+void hafen_set_param(int id, float value)
 {
-    if (index >= 0 && index < zone_count)
-        *zones[index] = value;
+    if (id >= 0 && id < zone_count)
+        *zones[id] = value;
 }
 
 void hafen_process(int frames)
 {
-    FAUSTFLOAT* in[2] = { input[0], input[1] };
-    FAUSTFLOAT* out[2] = { output[0], output[1] };
+    FAUSTFLOAT* in[max_channels];
+    FAUSTFLOAT* out[max_channels];
+    for (int c = 0; c < max_channels; ++c) {
+        in[c] = input[c];
+        out[c] = output[c];
+    }
     computemydsp(&dsp, frames, in, out);
-    for (int c = 0; c < 2; ++c)
-        __builtin_memcpy(input[c], output[c], sizeof(float) * (size_t) frames);
 }

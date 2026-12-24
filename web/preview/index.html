@@ -6,17 +6,29 @@
 <style>
   body { font: 16px system-ui, sans-serif; max-width: 34rem; margin: 3rem auto; padding: 0 1rem; }
   label { display: flex; gap: 1rem; align-items: center; margin: 1rem 0; }
-  label span { width: 5rem; }
+  label > span { width: 5rem; }
+  [hidden] { display: none !important; }
   meter { flex: 1; }
   iframe { border: 0; border-radius: 6px; max-width: 100%; }
+  #keys { display: flex; margin: 1rem 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #keys button { flex: 1; height: 6rem; border: 1px solid #555; background: #fff; border-radius: 0 0 4px 4px; }
+  #keys button.black { background: #333; height: 4rem; }
+  #keys button.down { background: #5cc8ff; }
 </style>
 <h1>DSP preview</h1>
-<p>The plugin's page from <code>ui/</code> with its <code>.wasm</code>, loaded again after each build.</p>
+<p>The plugin's page with its <code>.wasm</code>, loaded again after each build.</p>
 <button id="start">Start audio</button>
-<label><span>Source</span>
+<label id="inputRow"><span>Source</span>
   <select id="source"><option value="tone">Test tone</option><option value="noise">Noise</option></select>
   <input type="file" id="file" accept="audio/*"></label>
-<iframe id="ui" src="ui/index.html" title="Plugin UI" width="420" height="240"></iframe>
+<label id="sidechainRow" hidden><span>Sidechain</span>
+  <select id="sidechain"><option value="pulse">Pulses</option><option value="noise">Noise</option>
+    <option value="none">Not connected</option></select></label>
+<div id="keysRow" hidden>
+  <div id="keys"></div>
+  <p>Play with the mouse, or the keys A to K of the computer keyboard.</p>
+</div>
+<iframe id="ui" title="Plugin UI" width="420" height="240"></iframe>
 <label><span>Output</span><meter id="meter" min="-60" max="0" value="-60"></meter>
   <output id="level">-inf dB</output></label>
 <p id="status">Not started.</p>

@@ -1,5 +1,5 @@
-# Builds every languages/<name>/ DSP into .wasm, tests it against native code and
-# hands it to hafen_add_plugin().
+# Builds the plugins: every folder with a plugin.json. Its "language" names the
+# languages/<name>/language.cmake that compiles it to .wasm.
 set(exe ${CMAKE_EXECUTABLE_SUFFIX})
 set(HAFEN_ZIG ${HAFEN_TOOLS}/zig/zig${exe})
 # Small wasm stack: the default (16 MB) would be allocated by every plugin instance.
@@ -9,27 +9,30 @@ set(HAFEN_WASM_FLAGS ${HAFEN_WASM_CC_FLAGS} -s -Wl,--no-entry -I ${HAFEN_ROOT}/c
 add_custom_target(bench)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/dsp)
 
-# hafen_dsp(<name> SOURCES <files> [NATIVE <c file>] [NO_GAIN_CHECK] [TRAP] COMMAND <...> [COMMAND <...>])
-# The commands must write ${DSP_WASM}. NATIVE is the reference the wasm is compared with.
+# hafen_dsp(<name> [SOURCES <files>] [NATIVE <c file>] [NO_GAIN_CHECK] [TRAP] COMMAND <...> [COMMAND <...>])
+# The commands must write ${DSP_WASM}. Rebuilt when a file in SOURCES or ${PLUGIN_FILES} changes.
+# Unless DSP_TEST is off, the module is compared with NATIVE, the reference gain by default.
 function(hafen_dsp name)
     # Everything from the first COMMAND on is passed through to add_custom_command.
     list(FIND ARGN COMMAND at)
     list(SUBLIST ARGN 0 ${at} options)
     list(SUBLIST ARGN ${at} -1 commands)
-    cmake_parse_arguments(ARG "NO_GAIN_CHECK;TRAP" "NATIVE" "SOURCES" ${options})
+    cmake_parse_arguments(ARG "NO_GAIN_CHECK;TRAP" "NATIVE" "SOURCES" "${options}")
     if(NOT ARG_NATIVE)
         set(ARG_NATIVE ${HAFEN_ROOT}/languages/c/gain.c)
     endif()
-    list(TRANSFORM ARG_SOURCES PREPEND ${CMAKE_CURRENT_LIST_DIR}/)
 
     add_custom_command(OUTPUT ${DSP_WASM}
         ${commands}
         COMMAND ${CMAKE_COMMAND} -DWASM=${DSP_WASM} -DWASM2WAT=${HAFEN_TOOLS}/wabt/bin/wasm2wat${CMAKE_EXECUTABLE_SUFFIX}
                 -P ${HAFEN_ROOT}/cmake/CheckDsp.cmake
-        DEPENDS ${ARG_SOURCES} ${HAFEN_ROOT}/core/hafen_dsp.h
+        DEPENDS ${ARG_SOURCES} ${PLUGIN_FILES} ${HAFEN_ROOT}/core/hafen_dsp.h
         COMMENT "${name}: building wasm" VERBATIM)
     # One target owns the command, so parallel builds run it once.
     add_custom_target(wasm_${name} ALL DEPENDS ${DSP_WASM})
+    if(DEFINED DSP_TEST AND NOT DSP_TEST)
+        return()
+    endif()
 
     add_executable(dsp_test_${name} ${HAFEN_ROOT}/core/test/dsp_test.cpp
         ${HAFEN_ROOT}/core/host/engine_native.cpp ${ARG_NATIVE})
@@ -57,34 +60,63 @@ function(hafen_dsp name)
     add_dependencies(bench bench_${name})
 endfunction()
 
-# Four-character Audio Unit codes, one per example.
-set(au_c GnC1)
-set(au_cpp GnCp)
-set(au_rust GnRs)
-set(au_zig GnZg)
-set(au_assemblyscript GnAs)
-set(au_nim GnNm)
-set(au_faust GnFs)
+# One folder with a plugin.json: its .wasm and its plugin in every format.
+function(hafen_plugin_folder dir)
+    file(RELATIVE_PATH relative ${HAFEN_ROOT} ${dir})
+    string(MAKE_C_IDENTIFIER "${relative}" key)
+    set(gen ${CMAKE_BINARY_DIR}/generated/plugins/${key})
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${dir}/plugin.json ${HAFEN_ROOT}/tools/manifest.py)
+    execute_process(COMMAND ${Python3_EXECUTABLE} ${HAFEN_ROOT}/tools/manifest.py ${dir}
+        ${gen}/plugin_manifest.h ${gen}/plugin.cmake RESULT_VARIABLE failed)
+    if(failed)
+        message(FATAL_ERROR "hafen: cannot use ${dir}")
+    endif()
+    include(${gen}/plugin.cmake) # PLUGIN_ID, PLUGIN_FILE, PLUGIN_LANGUAGE, ...
+    if(NOT PLUGIN_LANGUAGE IN_LIST HAFEN_LANGUAGES)
+        return()
+    endif()
 
-foreach(_language IN LISTS HAFEN_LANGUAGES)
-    set(DSP_WASM ${CMAKE_BINARY_DIR}/dsp/${_language}.wasm)
-    include(${HAFEN_ROOT}/languages/${_language}/language.cmake)
-    hafen_add_plugin(HafenGain_${_language} WASM ${DSP_WASM} WASM_TARGET wasm_${_language}
-        ID org.klanghafen.gain.${_language} NAME "Hafen Gain ${_language}" AU_CODE ${au_${_language}})
+    set(PLUGIN_DIR ${dir})
+    set(DSP_WASM ${CMAKE_BINARY_DIR}/dsp/${PLUGIN_FILE}.wasm)
+    file(GLOB_RECURSE PLUGIN_FILES CONFIGURE_DEPENDS ${dir}/*)
+    list(FILTER PLUGIN_FILES EXCLUDE REGEX "/target/|/ui/|/\\.")
+    # The gain examples are compared with native code. Other plugins have their own tests.
+    set(DSP_TEST FALSE)
+    if(relative MATCHES "^languages/")
+        set(DSP_TEST TRUE)
+    endif()
+    include(${HAFEN_ROOT}/languages/${PLUGIN_LANGUAGE}/language.cmake)
+    hafen_add_plugin(${PLUGIN_FILE} WASM ${DSP_WASM} WASM_TARGET wasm_${PLUGIN_FILE}
+        ID "${PLUGIN_ID}" NAME "${PLUGIN_NAME}" AU_CODE ${PLUGIN_AU_CODE} AU_TYPE ${PLUGIN_AU_TYPE}
+        DIR ${dir} GENERATED ${gen})
+endfunction()
+
+set(_folders ${HAFEN_PLUGINS})
+if(NOT _folders)
+    file(GLOB _manifests CONFIGURE_DEPENDS ${HAFEN_ROOT}/languages/*/plugin.json
+        ${HAFEN_ROOT}/examples/*/plugin.json ${HAFEN_ROOT}/core/test/probe/plugin.json)
+    foreach(_manifest IN LISTS _manifests)
+        get_filename_component(_folder ${_manifest} DIRECTORY)
+        list(APPEND _folders ${_folder})
+    endforeach()
+endif()
+foreach(_folder IN LISTS _folders)
+    get_filename_component(_folder ${_folder} ABSOLUTE BASE_DIR ${HAFEN_ROOT})
+    hafen_plugin_folder(${_folder})
 endforeach()
 
 # Test-only modules: a heavier CPU kernel, the C gain with SIMD on, and a broken one.
-set(CMAKE_CURRENT_LIST_DIR ${HAFEN_ROOT}/core/test)
+set(_test ${HAFEN_ROOT}/core/test)
+set(_gain ${HAFEN_ROOT}/languages/c/gain.c)
 set(DSP_WASM ${CMAKE_BINARY_DIR}/dsp/filter.wasm)
-hafen_dsp(filter SOURCES filter.c NATIVE ${HAFEN_ROOT}/core/test/filter.c NO_GAIN_CHECK
-    COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -o ${DSP_WASM} ${HAFEN_ROOT}/core/test/filter.c)
+hafen_dsp(filter SOURCES ${_test}/filter.c NATIVE ${_test}/filter.c NO_GAIN_CHECK
+    COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -o ${DSP_WASM} ${_test}/filter.c)
 set(DSP_WASM ${CMAKE_BINARY_DIR}/dsp/trap.wasm)
-hafen_dsp(trap SOURCES trap.c TRAP
-    COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -o ${DSP_WASM} ${HAFEN_ROOT}/core/test/trap.c)
-set(CMAKE_CURRENT_LIST_DIR ${HAFEN_ROOT}/languages/c)
+hafen_dsp(trap SOURCES ${_test}/trap.c TRAP
+    COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -o ${DSP_WASM} ${_test}/trap.c)
 set(DSP_WASM ${CMAKE_BINARY_DIR}/dsp/simd.wasm)
-hafen_dsp(simd SOURCES gain.c
-    COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -msimd128 -o ${DSP_WASM} ${HAFEN_ROOT}/languages/c/gain.c)
+hafen_dsp(simd SOURCES ${_gain}
+    COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -msimd128 -o ${DSP_WASM} ${_gain})
 
 # Hot reload: swaps modules under a running watcher.
 add_executable(reload_test ${HAFEN_ROOT}/core/test/reload_test.cpp)
@@ -93,3 +125,17 @@ add_dependencies(reload_test wasm_simd wasm_trap)
 add_test(NAME reload COMMAND reload_test
     ${CMAKE_BINARY_DIR}/dsp/simd.wasm ${CMAKE_BINARY_DIR}/dsp/trap.wasm
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+
+# The built plugins, loaded as a DAW would and given audio and events.
+add_executable(plugin_test ${HAFEN_ROOT}/core/test/plugin_test.cpp)
+target_include_directories(plugin_test PRIVATE ${choc_SOURCE_DIR})
+target_link_libraries(plugin_test PRIVATE clap ${CMAKE_DL_LIBS})
+foreach(_case "HafenGain_c:gain" "HafenCompressor:compressor" "HafenSynth:synth" "HafenProbe:probe")
+    string(REPLACE ":" ";" _case ${_case})
+    list(GET _case 0 _target)
+    list(GET _case 1 _scenario)
+    if(TARGET ${_target}_clap)
+        add_dependencies(plugin_test ${_target}_clap)
+        add_test(NAME plugin_${_scenario} COMMAND plugin_test $<TARGET_FILE:${_target}_clap> ${_scenario})
+    endif()
+endforeach()

@@ -1,0 +1,12 @@
+{
+  "name": "Hafen Gain rust",
+  "id": "org.klanghafen.gain.rust",
+  "file": "HafenGain_rust",
+  "au_code": "GnRs",
+  "type": "effect",
+  "language": "rust",
+  "source": "src/lib.rs",
+  "inputs": [{ "name": "Input", "channels": 2 }],
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [{ "id": 0, "name": "Gain", "min": -60, "max": 12, "default": 0, "unit": "dB" }]
+}

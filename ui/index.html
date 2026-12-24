@@ -2,35 +2,58 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gain</title>
+<title>Plugin</title>
+<!-- One control per parameter of plugin.json. For a page of your own, put an index.html into
+     your plugin's ui/ folder; it replaces this one and uses the same hafen.js. -->
 <style>
-  body { margin: 0; height: 100vh; display: flex; flex-direction: column; align-items: center;
-         justify-content: center; gap: 1.2rem; background: #16202a; color: #e8eef4;
-         font: 15px system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
-  h1 { margin: 0; font-size: 1.1rem; font-weight: 600; letter-spacing: 0.08em; }
-  input { width: 75%; accent-color: #5cc8ff; }
-  output { font-size: 2rem; font-variant-numeric: tabular-nums; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; justify-content: center;
+         gap: 14px; padding: 16px 24px; box-sizing: border-box; background: #16202a; color: #e8eef4;
+         font: 14px system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+  h1 { margin: 0 0 4px; text-align: center; font-size: 1.05rem; letter-spacing: 0.08em; text-transform: uppercase; }
+  label { display: grid; grid-template-columns: 6.5em 1fr 5.5em; align-items: center; gap: 12px; }
+  input, select { width: 100%; accent-color: #5cc8ff; }
+  output { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 </style>
-<h1>GAIN</h1>
-<output id="text">0.0 dB</output>
-<input type="range" id="gain" min="-60" max="12" step="0.1" value="0">
+<h1 id="name"></h1>
+<main id="controls" style="display: contents"></main>
 <script src="hafen.js"></script>
 <script>
-  // Parameter 0 is the gain. Double click sets it back to 0 dB.
-  const gain = document.getElementById('gain'), text = document.getElementById('text');
-  const show = value => text.textContent = `${Number(value).toFixed(1)} dB`;
-  let dragging = false;
+  // Double click on a slider sets it back to its default.
+  hafen.info().then(({ name, params }) => {
+    document.title = document.getElementById('name').textContent = name;
+    const shows = new Map();
 
-  gain.addEventListener('input', () => {
-    if (!dragging) { dragging = true; hafen.begin(0); }
-    hafen.set(0, Number(gain.value));
-    show(gain.value);
+    for (const p of params) {
+      const row = document.createElement('label'), text = document.createElement('output');
+      const control = document.createElement(p.labels ? 'select' : 'input');
+      if (p.labels) {
+        control.append(...p.labels.map((label, i) => new Option(label, i)));
+        control.addEventListener('change', () => {
+          hafen.begin(p.id); hafen.set(p.id, Number(control.value)); hafen.end(p.id);
+        });
+      } else {
+        Object.assign(control, { type: 'range', min: p.min, max: p.max, step: p.steps ? 1 : (p.max - p.min) / 1000 });
+        let dragging = false;
+        control.addEventListener('input', () => {
+          if (!dragging) { dragging = true; hafen.begin(p.id); }
+          hafen.set(p.id, Number(control.value));
+          show(Number(control.value));
+        });
+        control.addEventListener('change', () => { dragging = false; hafen.end(p.id); });
+        control.addEventListener('dblclick', () => {
+          hafen.begin(p.id); hafen.set(p.id, p.default); hafen.end(p.id); show(p.default);
+        });
+      }
+      const digits = p.steps || p.max - p.min >= 100 ? 0 : p.max - p.min >= 10 ? 1 : 2;
+      const show = value => {
+        control.value = value;
+        text.textContent = p.labels ? '' : `${value.toFixed(digits)} ${p.unit ?? ''}`;
+      };
+      shows.set(p.id, show);
+      row.append(p.name, control, text);
+      document.getElementById('controls').append(row);
+    }
+    hafen.onChange((id, value) => shows.get(id)?.(value));
   });
-  gain.addEventListener('change', () => { dragging = false; hafen.end(0); });
-  gain.addEventListener('dblclick', () => {
-    gain.value = 0; hafen.begin(0); hafen.set(0, 0); hafen.end(0); show(0);
-  });
-
-  hafen.onChange((index, value) => { if (index === 0) { gain.value = value; show(value); } });
 </script>
 </html>

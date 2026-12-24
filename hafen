@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Klanghafen's developer command.
 
-    ./hafen dev c             (Windows: python hafen dev c)
+    ./hafen dev compressor    (Windows: python hafen dev compressor)
 
-Builds a development plugin for one language, then rebuilds its wasm whenever a source file
-changes. A DAW and the browser preview pick up each new build while they run.
+Takes a plugin folder, or the name of one in languages/ or examples/. Builds a development
+plugin, then rebuilds its wasm whenever a source file changes. A DAW and the browser preview
+pick up each new build while they run.
 """
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -18,6 +20,9 @@ from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "tools"))
+import manifest  # noqa: E402  (tools/manifest.py: reads plugin.json)
+
 BUILD = ROOT / "build-dev"  # apart from build/, so a release never contains the reloader
 EXE = ".exe" if os.name == "nt" else ""
 
@@ -39,8 +44,9 @@ def build(*targets):
                  "--target", *targets)
 
 
-def configure(language):
-    args = ["-S", ROOT, "-B", BUILD, "-DHAFEN_DEV=ON", f"-DHAFEN_LANGUAGES={language}"]
+def configure(folder, language):
+    args = ["-S", ROOT, "-B", BUILD, "-DHAFEN_DEV=ON", f"-DHAFEN_LANGUAGES={language}",
+            f"-DHAFEN_PLUGINS={folder.as_posix()}"]
     # Reuse the SDKs a normal build already downloaded.
     for name in ("clap", "choc", "vst3sdk", "audiounitsdk", "clap_wrapper"):
         source = ROOT / "build" / "_deps" / f"{name}-src"
@@ -49,12 +55,12 @@ def configure(language):
     return cmake(*args)
 
 
-def publish(language):
+def publish(name):
     """Hands a successful build to the running plugins. They never see a half-written file."""
-    live = BUILD / "live" / f"{language}.wasm"
+    live = BUILD / "live" / f"{name}.wasm"
     live.parent.mkdir(parents=True, exist_ok=True)
     part = live.with_suffix(".part")
-    shutil.copyfile(BUILD / "dsp" / f"{language}.wasm", part)
+    shutil.copyfile(BUILD / "dsp" / f"{name}.wasm", part)
     for _ in range(50):
         try:
             os.replace(part, live)
@@ -72,9 +78,9 @@ def clap_folder():
     return Path.home() / ".clap"
 
 
-def install(language):
+def install(file):
     """Puts the development plugin where DAWs look for CLAP plugins."""
-    name = f"HafenGain_{language}.clap"
+    name = f"{file}.clap"
     built = next(iter(sorted((BUILD / "plugins").rglob(name))), None)
     if built is None:
         say(f"no {name} in {BUILD / 'plugins'}, not installed")
@@ -97,11 +103,16 @@ def install(language):
     say(f"installed {target}. If your DAW does not list it, rescan plugins once.")
 
 
-def serve(language, port):
-    """The browser preview: web/preview plus the current wasm. Reachable from this computer only."""
-    live = BUILD / "live" / f"{language}.wasm"
+def inside(folder, path):
+    """folder/path, or None if that is not a file in the folder."""
+    wanted = (folder / path).resolve()
+    return wanted if wanted.is_relative_to(folder) and wanted.is_file() else None
 
-    ui = ROOT / "ui"
+
+def serve(folder, name, port):
+    """The browser preview: web/preview plus the current wasm. Reachable from this computer only."""
+    live = BUILD / "live" / f"{name}.wasm"
+    ui_folders = [folder / "ui", ROOT / "ui"]  # the plugin's own page first, as in the plugin
 
     class Handler(SimpleHTTPRequestHandler):
         extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
@@ -111,20 +122,28 @@ def serve(language, port):
 
         def translate_path(self, path):
             path = path.split("?")[0]
-            if path.startswith("/ui/"):  # the plugin's own page
-                wanted = (ui / unquote(path[4:])).resolve()
-                return str(wanted if wanted.is_relative_to(ui) else ui / "not-found")
+            if path.startswith("/ui/"):
+                wanted = unquote(path[4:]) or "index.html"
+                for ui in ui_folders:
+                    if found := inside(ui, wanted):
+                        return str(found)
+                return str(ROOT / "ui" / "not-found")
             return super().translate_path(path)
 
         def do_GET(self):
             path = self.path.split("?")[0]
             if path == "/ui/stamp":
-                stamp = max((f.stat().st_mtime_ns for f in ui.rglob("*")), default=0)
+                stamp = max((f.stat().st_mtime_ns for ui in ui_folders for f in ui.rglob("*")), default=0)
                 self.reply(str(stamp).encode(), "text/plain")
             elif path == "/version":
                 self.reply(str(live.stat().st_mtime_ns).encode(), "text/plain")
             elif path == "/dsp.wasm":
                 self.reply(live.read_bytes(), "application/wasm")
+            elif path == "/plugin.json":
+                try:
+                    self.reply(json.dumps(manifest.load(folder)).encode(), "application/json")
+                except SystemExit as error:  # what is wrong with it
+                    self.send_error(500, str(error))
             else:
                 super().do_GET()
 
@@ -151,13 +170,17 @@ def serve(language, port):
     say(f"browser preview: http://127.0.0.1:{port}")
 
 
-def sources(language):
+def sources(folder, language):
     """What a change is looked for in, with the time of each file."""
-    folder = ROOT / "languages" / language
     files = [ROOT / "core" / "hafen_dsp.h"]
-    for at, folders, names in os.walk(folder):
-        folders[:] = [f for f in folders if f != "target" and not f.startswith(".")]
-        files += [Path(at) / n for n in names if not n.startswith(".") and not n.endswith("~")]
+    watched = [folder]
+    if language == "faust":
+        watched.append(ROOT / "languages" / "faust")  # arch.c
+    for top in watched:
+        for at, folders, names in os.walk(top):
+            folders[:] = [f for f in folders if f not in ("target", "ui") and not f.startswith(".")]
+            files += [Path(at) / n for n in names
+                      if not n.startswith(".") and not n.endswith("~") and n != "Cargo.lock"]
     times = {}
     for file in files:
         try:
@@ -167,37 +190,55 @@ def sources(language):
     return times
 
 
+def plugin_folders():
+    return sorted(p.parent for place in ("languages", "examples") for p in ROOT.glob(f"{place}/*/plugin.json"))
+
+
+def find_plugin(wanted):
+    for folder in (Path(wanted), ROOT / wanted, ROOT / "languages" / wanted, ROOT / "examples" / wanted):
+        if (folder / "plugin.json").is_file():
+            return folder.resolve()
+    names = ", ".join(p.name for p in plugin_folders())
+    sys.exit(f"hafen: no plugin '{wanted}'. Give a folder with a plugin.json, or one of: {names}")
+
+
 def dev(options):
-    language = options.language
-    languages = sorted(p.parent.name for p in ROOT.glob("languages/*/language.cmake"))
-    if language not in languages:
-        sys.exit(f"hafen: no language '{language}'. There are: {', '.join(languages)}")
+    folder = find_plugin(options.plugin)
+    plugin = manifest.load(folder)
+    name, language = plugin["file"], plugin["language"]
     if not (ROOT / "build" / "tools" / f"zig/zig{EXE}").exists():
         sys.exit("hafen: the compilers are missing. Run first: python3 tools/setup.py")
 
     say(f"building the development plugin (the first time takes a few minutes)")
-    seen = sources(language)
-    if not (configure(language) and build(f"wasm_{language}", f"HafenGain_{language}_clap")):
+    seen = sources(folder, language)
+    if not (configure(folder, language) and build(f"wasm_{name}", f"{name}_clap")):
         sys.exit("hafen: the build failed")
-    publish(language)
+    publish(name)
     if options.once:
         return
     if not options.no_install:
-        install(language)
+        install(name)
     if not options.no_web:
-        serve(language, options.port)
-    say(f"watching languages/{language}/. Ctrl+C stops.")
+        serve(folder, name, options.port)
+    say(f"watching {folder}. Ctrl+C stops.")
 
+    manifest_file = folder / "plugin.json"
     while True:
         time.sleep(0.2)
-        now = sources(language)
+        now = sources(folder, language)
         if now == seen:
             continue
+        new_manifest = now.get(manifest_file) != seen.get(manifest_file)
         seen = now
         started = time.monotonic()
-        if build(f"wasm_{language}"):
-            publish(language)
+        # Buses and parameters are compiled into the plugin, so a new plugin.json means a new plugin.
+        if build(f"wasm_{name}", *([f"{name}_clap"] if new_manifest else [])):
+            publish(name)
             say(f"reloaded in {time.monotonic() - started:.1f} s")
+            if new_manifest:
+                say("plugin.json changed: remove the plugin in the DAW and add it again")
+                if os.name == "nt" and not options.no_install:
+                    install(name)
         else:
             say("build failed, the previous version keeps playing")
 
@@ -205,8 +246,8 @@ def dev(options):
 def main():
     parser = argparse.ArgumentParser(prog="hafen", description="Klanghafen developer command")
     commands = parser.add_subparsers(required=True)
-    command = commands.add_parser("dev", help="build one language and hot reload it on every change")
-    command.add_argument("language", help="a folder name in languages/")
+    command = commands.add_parser("dev", help="build one plugin and hot reload it on every change")
+    command.add_argument("plugin", help="a plugin folder, or its name in languages/ or examples/")
     command.add_argument("--no-install", action="store_true", help="do not put the plugin in the CLAP folder")
     command.add_argument("--no-web", action="store_true", help="no browser preview")
     command.add_argument("--port", type=int, default=8321, help="browser preview port (default 8321)")

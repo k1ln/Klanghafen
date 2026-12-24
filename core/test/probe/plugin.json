@@ -1,0 +1,17 @@
+{
+  "name": "Hafen Probe",
+  "id": "org.klanghafen.test.probe",
+  "file": "HafenProbe",
+  "au_code": "Prb1",
+  "type": "effect",
+  "language": "c",
+  "source": "probe.c",
+  "inputs": [{ "name": "Input", "channels": 6 }],
+  "outputs": [{ "name": "Output", "channels": 6 }],
+  "midi_in": true,
+  "midi_out": true,
+  "params": [
+    { "id": 0, "name": "Report", "labels": ["Off", "On"] },
+    { "id": 1, "name": "Trim", "min": -12, "max": 0, "default": 0, "unit": "dB" }
+  ]
+}
