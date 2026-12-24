@@ -12,6 +12,10 @@
 #include "faust/gui/CInterface.h"
 #include "hafen_dsp.h"
 
+// Older Faust (Linux distributions ship it) calls these on integers without defining them.
+static inline int max(int a, int b) { return a > b ? a : b; }
+static inline int min(int a, int b) { return a < b ? a : b; }
+
 <<includeIntrinsic>>
 <<includeclass>>
 
