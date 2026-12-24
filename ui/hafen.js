@@ -1,34 +1,40 @@
-// The page's connection to the plugin, the same file in the DAW and in the browser preview.
+// The page's connection to the plugin, the same file in the DAW, the browser preview and a
+// WebCLAP host.
 //
 //   await hafen.info()              { name, instrument, params } from plugin.json
 //   hafen.set(id, value)            change the parameter with this id
 //   hafen.begin(id), hafen.end(id)  around a drag, so the DAW records one gesture
 //   hafen.onChange((id, value) => ...)  called at the start and when the DAW changes a value
 (() => {
-    const inPreview = window.parent !== window; // the browser preview shows the UI in a frame
+    // The browser preview and WebCLAP hosts show the UI in a frame and pass bytes back and forth:
+    // "<call> <op> <id> <value>" out, "<call> <JSON result>" back.
+    const framed = window.parent !== window;
     const waiting = new Map();
     let calls = 0;
 
-    if (inPreview)
+    if (framed)
         window.addEventListener('message', ({ source, data }) => {
-            if (source !== window.parent || !data?.hafenReply) return;
-            waiting.get(data.hafenReply.id)?.(data.hafenReply.result);
-            waiting.delete(data.hafenReply.id);
+            if (source !== window.parent || !(data instanceof ArrayBuffer)) return;
+            const text = new TextDecoder().decode(data), space = text.indexOf(' ');
+            const id = Number(text.slice(0, space));
+            waiting.get(id)?.(JSON.parse(text.slice(space + 1)));
+            waiting.delete(id);
         });
 
     // In the DAW the plugin adds window.hafenCall, which can be just after this script runs.
     const ready = new Promise(resolve => (function check() {
-        if (inPreview || window.hafenCall) resolve();
+        if (framed || window.hafenCall) resolve();
         else setTimeout(check, 10);
     })());
 
     async function call(op, param = 0, value = 0) {
         await ready;
-        if (!inPreview) return window.hafenCall(op, param, value);
+        if (!framed) return window.hafenCall(op, param, value);
         return new Promise(resolve => {
             const id = ++calls;
             waiting.set(id, resolve);
-            window.parent.postMessage({ hafen: { id, op, param, value } }, location.origin);
+            // Any origin: the host's page need not share ours, and nothing here is secret.
+            window.parent.postMessage(new TextEncoder().encode(`${id} ${op} ${param} ${value}`).buffer, '*');
         });
     }
 

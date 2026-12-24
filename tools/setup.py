@@ -28,6 +28,8 @@ GO = "https://go.dev/dl/go1.26.12."  # TinyGo compiles with it
 BINARYEN = "https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-"  # and uses wasm-opt
 VALIDATOR = ("https://github.com/free-audio/clap-validator/releases/download/0.4.1/"
              "clap-validator-0.4.1-127-g152b982-")
+SIMDE = ("https://github.com/simd-everywhere/simde/archive/refs/tags/v0.8.2.tar.gz",  # headers, for WebCLAP
+         "ed2a3268658f2f2a9b5367628a85ccd4cf9516460ed8604eed369653d49b25fb")
 
 PINS = {
     "macos-arm64": {
@@ -150,6 +152,7 @@ def main():
     if not pins:
         sys.exit(f"No pinned tools for {platform.system()} {platform.machine()} yet.")
     (TOOLS / "downloads").mkdir(parents=True, exist_ok=True)
+    pins = {**pins, "simde": SIMDE}
     with ThreadPoolExecutor(8) as pool:
         jobs = [pool.submit(install, i) for i in pins.items()] + [pool.submit(assemblyscript)]
         failed = False

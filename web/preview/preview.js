@@ -91,9 +91,10 @@ function play(bus) {
 
 // The preview plays the plugin's part for ui/hafen.js, which runs in the frame.
 window.addEventListener('message', async ({ source: from, origin, data }) => {
-    if (from !== $('ui').contentWindow || origin !== location.origin || !data?.hafen) return;
+    if (from !== $('ui').contentWindow || origin !== location.origin || !(data instanceof ArrayBuffer)) return;
     await ready;
-    const { id, op, param, value } = data.hafen;
+    const [id, op, ...numbers] = new TextDecoder().decode(data).split(' ');
+    const [param, value] = numbers.map(Number);
     if (op === 'set' && values.has(param)) {
         values.set(param, value);
         node?.port.postMessage({ param, value });
@@ -101,7 +102,7 @@ window.addEventListener('message', async ({ source: from, origin, data }) => {
     const result = op === 'params'
         ? { name: plugin.name, instrument: plugin.type === 'instrument', params: plugin.params }
         : { values: plugin.params.map(p => values.get(p.id)) };
-    from.postMessage({ hafenReply: { id, result } }, origin);
+    from.postMessage(new TextEncoder().encode(`${id} ${JSON.stringify(result)}`).buffer, origin);
 });
 
 async function poll() {

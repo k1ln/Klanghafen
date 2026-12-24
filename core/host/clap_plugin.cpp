@@ -9,10 +9,15 @@
 
 #include <clapwrapper/vst3.h> // after clap.h, which it does not include itself
 
+#ifndef __wasm__
 #include "dsp_wasm.h" // generated: the plugin's audio code
+#endif
 #include "entry.h"
 #include "files.h"
 #include "plugin.h"
+#ifdef __wasm__
+#include "webview.h"
+#endif
 
 namespace hafen {
 namespace {
@@ -191,7 +196,11 @@ bool activate(const clap_plugin_t* p, double sampleRate, uint32_t, uint32_t)
     s.engine = s.reloader->first();
 #endif
     if (!s.engine) { // the module built into the plugin
+#ifdef __wasm__
+        s.engine = makeCompiledEngine();
+#else
         s.engine = makeWasmtimeEngine(dsp_wasm, sizeof dsp_wasm);
+#endif
         if (!s.engine || !s.engine->prepare(rate, layout()))
             return false;
     }
@@ -243,6 +252,9 @@ const void* extension(const clap_plugin_t*, const char* id)
     if (!std::strcmp(id, CLAP_EXT_TAIL)) return &tailExtension;
     if (!std::strcmp(id, CLAP_EXT_RENDER)) return &renderExtension;
     if (!std::strcmp(id, CLAP_EXT_GUI)) return &guiExtension;
+#ifdef __wasm__
+    if (!std::strcmp(id, CLAP_EXT_WEBVIEW)) return &webviewExtension;
+#endif
     if (!std::strcmp(id, CLAP_PLUGIN_AS_VST3) && manifest::midiIn) return &vst3Extension;
     return nullptr;
 }

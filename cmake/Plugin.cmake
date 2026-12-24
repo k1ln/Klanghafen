@@ -1,5 +1,5 @@
 # hafen_add_plugin() turns one .wasm module into every plugin format.
-# CLAP and VST3 everywhere, AUv2 on macOS, a standalone app where it can be built.
+# CLAP, VST3 and WebCLAP everywhere, AUv2 on macOS, a standalone app where it can be built.
 # Results land in build/plugins/.
 
 # Drop what a plugin does not need. On Linux also hide Wasmtime's symbols, so two plugins
@@ -33,6 +33,8 @@ target_include_directories(hafen_host PUBLIC ${HAFEN_ROOT}/core ${HAFEN_ROOT}/co
 target_link_libraries(hafen_host PUBLIC hafen_wasmtime)
 target_compile_features(hafen_host PRIVATE cxx_std_20) # private: it must not reach the wrappers
 set_target_properties(hafen_host PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
+
+option(HAFEN_WCLAP "Also build every plugin as a WebCLAP" ON)
 
 # The macOS standalone app needs ibtool, which only full Xcode has.
 set(HAFEN_STANDALONE ON)
@@ -114,6 +116,31 @@ function(hafen_add_plugin target)
     # Nothing refers to the entry points in the VST3 SDK's static library, so ask for them.
     if(UNIX AND NOT APPLE)
         target_link_options(${target}_vst3 PRIVATE "-Wl,-u,ModuleEntry" "-Wl,-u,ModuleExit")
+    endif()
+
+    if(HAFEN_WCLAP AND NOT HAFEN_DEV) # "hafen dev" has its own browser preview
+        set(wclap ${CMAKE_BINARY_DIR}/plugins/WCLAP/${target}.wclap)
+        file(GLOB sources CONFIGURE_DEPENDS ${host}/*.cpp ${host}/*.h ${HAFEN_ROOT}/core/ui/files.* ${HAFEN_ROOT}/core/*.h)
+        add_custom_command(OUTPUT ${wclap}/module.wasm ${wclap}.tar.gz
+            COMMAND ${CMAKE_COMMAND} -E env HAFEN_TOOLS=${HAFEN_TOOLS}
+                    ${Python3_EXECUTABLE} ${HAFEN_ROOT}/tools/wclap.py --dsp ${ARG_WASM} --generated ${gen}
+                    --out ${wclap} --work ${CMAKE_BINARY_DIR}/wclap/${target}
+                    --include ${clap_SOURCE_DIR}/include --include ${clap_wrapper_SOURCE_DIR}/include
+            DEPENDS ${ARG_WASM} ${gen}/plugin_manifest.h ${gen}/ui_files.h ${sources} ${HAFEN_ROOT}/tools/wclap.py
+            COMMENT "${target}: building WebCLAP" VERBATIM)
+        add_custom_target(${target}_wclap ALL DEPENDS ${wclap}/module.wasm)
+        add_dependencies(${target}_wclap ${target}_impl) # makes ui_files.h; not twice at once
+        find_program(HAFEN_NODE node)
+        if(HAFEN_NODE)
+            set(scenario effect)
+            if(ARG_AU_TYPE STREQUAL "aumu")
+                set(scenario synth)
+            elseif(ARG_DIR MATCHES "/gain$")
+                set(scenario gain)
+            endif()
+            add_test(NAME wclap_${target}
+                COMMAND ${HAFEN_NODE} ${HAFEN_ROOT}/core/test/wclap_test.mjs ${wclap}/module.wasm ${scenario})
+        endif()
     endif()
 
     # Both official validators, as tests.

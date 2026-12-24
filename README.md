@@ -20,8 +20,8 @@ Linux takes Faust and the WebView from the distribution
 (`apt install faust libgtk-3-dev libgtkmm-3.0-dev libwebkit2gtk-4.1-dev`). Windows needs 7-Zip for
 the setup script. To build only some languages: `-DHAFEN_LANGUAGES="c;rust"`.
 
-Plugins land in `build/plugins/`, as CLAP, VST3 and (on macOS) Audio Unit, plus a standalone app
-where it can be built (on macOS this needs full Xcode).
+Plugins land in `build/plugins/`, as CLAP, VST3, WebCLAP and (on macOS) Audio Unit, plus a
+standalone app where it can be built (on macOS this needs full Xcode).
 
 ## Make your own plugin
 
@@ -100,6 +100,24 @@ the plugin through [ui/hafen.js](ui/hafen.js):
 `index.html` into your plugin's `ui/` folder. The files are built into the plugin. Users on Linux need `libwebkit2gtk-4.1-0`; Windows 10 and 11
 normally have WebView2 already.
 
+## WebCLAP
+
+Every plugin is also built as a [WebCLAP](https://github.com/WebCLAP), a CLAP that is itself
+WebAssembly and runs in a web page: `build/plugins/WCLAP/<file>.wclap/` and the same as
+`<file>.wclap.tar.gz`. It has the same window, shown by the host.
+
+To try one, open it in the WebCLAP project's
+[browser-test-host](https://github.com/WebCLAP/browser-test-host) with `?module=<address of the
+.tar.gz>`. Another server than the page's own has to allow it (CORS).
+
+A WebCLAP cannot run Wasmtime, so [tools/wclap.py](tools/wclap.py) turns your `.wasm` into C with
+`wasm2c` and compiles it in with the plugin code. Two differences from the native formats:
+
+- A crash in the DSP stops the whole WebCLAP, not only its sound. The web page is not affected.
+- WebAssembly cannot switch off denormals, so very quiet tails can cost more CPU.
+
+`-DHAFEN_WCLAP=OFF` builds without it.
+
 ## Develop with hot reload
 
     ./hafen dev compressor        # Windows: python hafen dev compressor
@@ -108,7 +126,8 @@ Takes a plugin folder, the name of one in `plugins/` or `examples/`, or a starte
 `rust/synth`. It builds a development
 plugin, links it into your CLAP folder (a copy on Windows) and watches the folder. Save a file and the plugin in your DAW runs the new code, without being
 reloaded. Changes in `ui/` reload the plugin window. http://127.0.0.1:8321 is a browser preview
-with the same page and `.wasm`, a sidechain signal and a keyboard; it is not a WebCLAP build.
+with the same page and `.wasm`, a sidechain signal and a keyboard. It is not a WebCLAP host:
+`hafen dev` does not rebuild the WebCLAP.
 
 - A build error leaves the previous version playing. A crash in the DSP gives silence until the
   next good build.
@@ -129,7 +148,8 @@ with the same page and `.wasm`, a sidechain signal and a keyboard; it is not a W
 - [ ] Windows and Linux: built and tested by GitHub Actions, not yet tried in a DAW
 - [x] Hot reload in the DAW and a browser preview (tried in REAPER and Chrome on macOS)
 - [x] Plugin window in plain HTML (tried in REAPER on macOS)
-- [ ] WebCLAP, signing, LV2, AUv3, AAX
+- [x] WebCLAP (tried in the WebCLAP browser host in Chrome on macOS)
+- [ ] Signing, LV2, AUv3, AAX
 - [x] MIT license
 
 ## Known limits

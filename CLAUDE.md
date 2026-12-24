@@ -29,14 +29,16 @@ Audio Units are validated with `auval` after copying the .component into
 | languages/NAME/ | language.cmake (how the language is built) and the starters gain/, sidechain/, synth/ |
 | tools/manifest.py | Reads plugin.json; writes the C++ header and the CMake values |
 | core/host/ | clap_plugin.cpp (lifecycle, parameters, state), process.cpp (events, audio), ports.cpp (buses) |
-| core/host/engine*.cpp | Runs the module: Wasmtime, and native code for tests |
+| core/host/engine*.cpp | Runs the module: Wasmtime, compiled in (WebCLAP), and native code for tests |
 | ui/ | The default plugin window: plain HTML. hafen.js is the only link to the plugin |
 | core/ui/ | The WebView per system (editor_linux.cpp runs it in a helper process), and the page files |
 | core/host/gui.cpp, params.h | The CLAP window extension; parameters shared by host, audio and UI |
+| core/host/webview.cpp | The window of a WebCLAP: the host shows the page |
+| tools/wclap.py | Builds a WebCLAP: wasm2c on the .wasm, then core/host compiled to wasm with zig |
 | core/host/reload.h | Hot reload, only in `HAFEN_DEV=ON` builds (build-dev/) |
 | hafen | The developer command (`dev`): build, watch, publish, preview server |
 | web/preview/ | Browser preview: the .wasm in an AudioWorklet. Plain HTML and JS |
-| core/test/ | plugin_test.cpp: a small CLAP host; template_test.cpp: the starters; dsp, reload, window |
+| core/test/ | plugin_test.cpp: a small CLAP host; wclap_test.mjs: a small WebCLAP host; template_test.cpp: the starters; dsp, reload, window |
 | docs/formats.md | What VST3 and Audio Unit cannot do here |
 | cmake/Dsp.cmake | Every folder with a plugin.json: build the .wasm and the plugin |
 | cmake/Plugin.cmake | hafen_add_plugin(): one .wasm into every format |
@@ -58,7 +60,9 @@ finds it; nothing else is registered anywhere.
 ## Rules
 
 - The audio thread never loads, compiles or frees a module; `Reloader::take()` only swaps pointers.
-- The DSP contract is read in two places: core/host/ and web/preview/worklet.js.
+- The DSP contract is read in three places: core/host/, web/preview/worklet.js and the list of
+  types in tools/wclap.py.
+- core/host/ is also compiled to wasm (`__wasm__`): no threads, exceptions or files there.
 - The contract is complete. Add to it only as a new optional export, so old plugins keep working.
 - A module imports nothing. The build checks this (cmake/CheckDsp.cmake). If a language's runtime
   pulls in WASI, stub it inside the module (see languages/nim/gain/gain.nim).
