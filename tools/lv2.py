@@ -123,7 +123,10 @@ def write_bundle(m, bundle, binary, window, window_class):
              for n, entry in enumerate(manifest.lv2_ports(m))]
     kind = "lv2:InstrumentPlugin, lv2:Plugin" if m["type"] == "instrument" else "lv2:Plugin"
     description = [
-        f"a {kind}", f"doap:name {text(m['name'])}", 'doap:maintainer [ a foaf:Organization ; foaf:name "Klanghafen" ]',
+        f"a {kind}", f"doap:name {text(m['name'])}",
+        # The author belongs to a project: a checker refuses doap:maintainer on the plugin itself.
+        'lv2:project [ a doap:Project ; doap:name "Klanghafen" ; '
+        'doap:maintainer [ a foaf:Organization ; foaf:name "Klanghafen" ] ]',
         version, "lv2:requiredFeature urid:map", f"ui:ui <{uri}#ui>",
         "lv2:port " + " , ".join(ports)]
     groups = []

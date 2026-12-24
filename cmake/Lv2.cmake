@@ -18,9 +18,11 @@ function(hafen_add_lv2 target dir gen)
     set_target_properties(${target}_lv2 PROPERTIES OUTPUT_NAME ${target})
     set_target_properties(${target}_lv2ui PROPERTIES OUTPUT_NAME ${target}_ui)
     foreach(library ${target}_lv2 ${target}_lv2ui)
-        # $<1:...> keeps Visual Studio from adding a folder per configuration.
+        # $<1:...> keeps Visual Studio from adding a folder per configuration. The import library
+        # Windows writes beside a module needs a folder of its own: the CLAP has the same name.
         set_target_properties(${library} PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden
-            LIBRARY_OUTPUT_DIRECTORY "$<1:${bundle}>")
+            LIBRARY_OUTPUT_DIRECTORY "$<1:${bundle}>"
+            ARCHIVE_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/lv2-lib/${library}>")
         # The window takes only the page and the presets out of the plugin's library.
         target_link_libraries(${library} PRIVATE ${target}_impl)
         target_include_directories(${library} PRIVATE ${gen} ${lv2_SOURCE_DIR}/include)
