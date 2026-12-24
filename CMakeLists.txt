@@ -23,6 +23,11 @@ if(NOT EXISTS ${HAFEN_TOOLS}/zig)
 endif()
 
 enable_testing()
+# Windows: link the C runtime statically, so users need no redistributable. clap-wrapper and the
+# VST3 SDK default to different runtimes, and mixing them does not link.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(SMTG_USE_STATIC_CRT ON CACHE BOOL "" FORCE)
+
 include(cmake/Sdks.cmake)
 include(cmake/Plugin.cmake)
 include(cmake/Dsp.cmake)

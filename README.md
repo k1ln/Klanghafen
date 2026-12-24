@@ -11,7 +11,7 @@ AssemblyScript, Nim or Faust. The contract is one short header: `core/hafen_dsp.
     ctest --test-dir build -j12
 
 You also need CMake, Node.js, and Rust with `rustup target add wasm32-unknown-unknown`.
-Linux takes Faust from the distribution (`apt install faust`).
+Linux takes Faust from the distribution (`apt install faust libgtk-3-dev libgtkmm-3.0-dev`).
 
 Each language gives one plugin in `build/plugins/`, as CLAP, VST3 and (on macOS) Audio Unit,
 plus a standalone app where it can be built (on macOS this needs full Xcode).
