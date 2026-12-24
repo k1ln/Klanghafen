@@ -1,23 +1,25 @@
 // A CLAP effect around one DSP module. Milestone 0: one hard-coded parameter.
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <string>
 
 #include <clap/clap.h>
-#ifdef __aarch64__
+#if defined(__aarch64__)
 #include <arm_acle.h>
+#elif defined(__x86_64__) || defined(_M_X64)
+#include <xmmintrin.h>
 #endif
 
+#include "dsp_wasm.h" // generated: the plugin's audio code
 #include "engine.h"
+#include "entry.h"
 
 namespace {
 
 constexpr clap_id gainId = 1;
 constexpr double gainMin = -60.0, gainMax = 12.0, gainDefault = 0.0;
-
-std::string wasmPath;
 
 struct Plugin {
     clap_plugin_t clap {};
@@ -152,7 +154,7 @@ void destroy(const clap_plugin_t* p) { delete &self(p); }
 bool activate(const clap_plugin_t* p, double sampleRate, uint32_t, uint32_t)
 {
     Plugin& s = self(p);
-    s.engine = hafen::makeWasmtimeEngine(wasmPath.c_str());
+    s.engine = hafen::makeWasmtimeEngine(dsp_wasm, sizeof dsp_wasm);
     s.sent = s.gain.load();
     s.failed = false;
     return s.engine && s.engine->prepare(static_cast<float>(sampleRate)) && s.engine->setParam(0, s.sent);
@@ -163,12 +165,16 @@ void stopProcessing(const clap_plugin_t*) {}
 void reset(const clap_plugin_t*) {}
 
 // Very small numbers (reverb and filter tails) are slow to compute. Treat them as zero
-// while processing, and give the host its setting back. arm64 only so far.
+// while processing, and give the host its setting back.
 struct FlushDenormals {
-#ifdef __aarch64__
+#if defined(__aarch64__)
     uint64_t before = __builtin_arm_rsr64("fpcr");
     FlushDenormals() { __builtin_arm_wsr64("fpcr", before | (uint64_t { 1 } << 24)); }
     ~FlushDenormals() { __builtin_arm_wsr64("fpcr", before); }
+#elif defined(__x86_64__) || defined(_M_X64)
+    unsigned before = _mm_getcsr();
+    FlushDenormals() { _mm_setcsr(before | 0x8040); } // FTZ and DAZ
+    ~FlushDenormals() { _mm_setcsr(before); }
 #endif
 };
 
@@ -224,7 +230,7 @@ void onMainThread(const clap_plugin_t*) {}
 const char* const features[] { CLAP_PLUGIN_FEATURE_AUDIO_EFFECT, CLAP_PLUGIN_FEATURE_STEREO, nullptr };
 
 const clap_plugin_descriptor_t descriptor {
-    CLAP_VERSION_INIT, "org.klanghafen.gain." HAFEN_LANG, "Hafen Gain " HAFEN_LANG,
+    CLAP_VERSION_INIT, HAFEN_PLUGIN_ID, HAFEN_PLUGIN_NAME,
     "Klanghafen", "", "", "", "0.1.0", "", features };
 
 uint32_t pluginCount(const clap_plugin_factory_t*) { return 1; }
@@ -244,17 +250,11 @@ const clap_plugin_t* create(const clap_plugin_factory_t*, const clap_host_t* hos
 }
 const clap_plugin_factory_t factory { pluginCount, pluginDescriptor, create };
 
-bool entryInit(const char* bundlePath)
-{
-    wasmPath = std::string(bundlePath) + "/Contents/Resources/dsp.wasm";
-    return true;
-}
-void entryDeinit() {}
-const void* entryFactory(const char* id)
+} // namespace
+
+bool hafenEntryInit(const char*) { return true; }
+void hafenEntryDeinit() {}
+const void* hafenEntryFactory(const char* id)
 {
     return std::strcmp(id, CLAP_PLUGIN_FACTORY_ID) ? nullptr : &factory;
 }
-
-} // namespace
-
-extern "C" CLAP_EXPORT const clap_plugin_entry_t clap_entry { CLAP_VERSION_INIT, entryInit, entryDeinit, entryFactory };

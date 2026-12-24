@@ -1,0 +1,115 @@
+# hafen_add_plugin() turns one .wasm module into every plugin format.
+# CLAP and VST3 everywhere, AUv2 on macOS, a standalone app where it can be built.
+# Results land in build/plugins/.
+
+# Drop what a plugin does not need. On Linux also hide Wasmtime's symbols, so two plugins
+# that both carry it cannot clash inside one DAW.
+if(APPLE)
+    set(CMAKE_MODULE_LINKER_FLAGS_RELEASE "-Wl,-dead_strip -Wl,-x")
+elseif(UNIX)
+    set(CMAKE_MODULE_LINKER_FLAGS_RELEASE "-Wl,--gc-sections -Wl,-s -Wl,--exclude-libs,ALL")
+endif()
+
+# Wasmtime, linked statically so a plugin is self-contained.
+set(_wasmtime ${HAFEN_TOOLS}/wasmtime)
+add_library(hafen_wasmtime INTERFACE)
+target_include_directories(hafen_wasmtime INTERFACE ${_wasmtime}/include)
+if(WIN32)
+    target_compile_definitions(hafen_wasmtime INTERFACE WASM_API_EXTERN= WASI_API_EXTERN=)
+    target_link_libraries(hafen_wasmtime INTERFACE ${_wasmtime}/lib/wasmtime.lib
+        ws2_32 advapi32 userenv ntdll shell32 ole32 bcrypt)
+elseif(APPLE)
+    # load_hidden: Wasmtime's symbols are not exported by the plugin.
+    target_link_options(hafen_wasmtime INTERFACE "SHELL:-Wl,-load_hidden,${_wasmtime}/lib/libwasmtime.a")
+    target_link_libraries(hafen_wasmtime INTERFACE "-framework CoreFoundation" "-framework Security" iconv)
+else()
+    target_link_libraries(hafen_wasmtime INTERFACE ${_wasmtime}/lib/libwasmtime.a pthread dl m)
+endif()
+
+# The plugin side of the contract, the same for every language.
+add_library(hafen_host STATIC ${HAFEN_ROOT}/core/host/engine.cpp ${HAFEN_ROOT}/core/host/engine_wasmtime.cpp)
+target_include_directories(hafen_host PUBLIC ${HAFEN_ROOT}/core ${HAFEN_ROOT}/core/host)
+target_link_libraries(hafen_host PUBLIC hafen_wasmtime)
+target_compile_features(hafen_host PRIVATE cxx_std_20) # private: it must not reach the wrappers
+set_target_properties(hafen_host PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
+
+# The macOS standalone app needs ibtool, which only full Xcode has.
+set(HAFEN_STANDALONE ON)
+if(APPLE)
+    execute_process(COMMAND xcrun --find ibtool RESULT_VARIABLE _no_ibtool OUTPUT_QUIET ERROR_QUIET)
+    if(_no_ibtool)
+        set(HAFEN_STANDALONE OFF)
+        message(STATUS "hafen: no standalone apps, they need full Xcode (ibtool)")
+    endif()
+endif()
+
+# hafen_add_plugin(<target> WASM <file> WASM_TARGET <target> ID <clap id> NAME <name> AU_CODE <4 chars>)
+function(hafen_add_plugin target)
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "WASM;WASM_TARGET;ID;NAME;AU_CODE" "")
+
+    # The module is compiled into the binary: a .clap on Windows and Linux is a single file.
+    set(gen ${CMAKE_BINARY_DIR}/generated/${target})
+    add_custom_command(OUTPUT ${gen}/dsp_wasm.h
+        COMMAND ${CMAKE_COMMAND} -DIN=${ARG_WASM} -DOUT=${gen}/dsp_wasm.h -P ${HAFEN_ROOT}/cmake/Embed.cmake
+        DEPENDS ${ARG_WASM} ${HAFEN_ROOT}/cmake/Embed.cmake VERBATIM)
+
+    add_library(${target}_impl STATIC ${HAFEN_ROOT}/core/host/clap_plugin.cpp ${gen}/dsp_wasm.h)
+    add_dependencies(${target}_impl ${ARG_WASM_TARGET})
+    target_include_directories(${target}_impl PRIVATE ${gen})
+    target_compile_definitions(${target}_impl PRIVATE HAFEN_PLUGIN_ID="${ARG_ID}" HAFEN_PLUGIN_NAME="${ARG_NAME}")
+    target_link_libraries(${target}_impl PUBLIC hafen_host clap)
+    set_target_properties(${target}_impl PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
+
+    set(formats CLAP VST3)
+    if(APPLE)
+        list(APPEND formats AUV2)
+    endif()
+    set(standalone "")
+    if(HAFEN_STANDALONE)
+        set(standalone STANDALONE_CONFIGURATIONS standalone "${ARG_NAME}" "${ARG_ID}")
+    endif()
+    make_clapfirst_plugins(
+        TARGET_NAME ${target}
+        IMPL_TARGET ${target}_impl
+        ENTRY_SOURCE ${HAFEN_ROOT}/core/host/entry.cpp
+        OUTPUT_NAME ${target}
+        BUNDLE_IDENTIFIER ${ARG_ID}
+        BUNDLE_VERSION ${PROJECT_VERSION}
+        COPY_AFTER_BUILD FALSE # never install behind your back
+        WINDOWS_FOLDER_VST3 TRUE
+        PLUGIN_FORMATS ${formats}
+        ASSET_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins
+        AUV2_MANUFACTURER_NAME "Klanghafen"
+        AUV2_MANUFACTURER_CODE "Klhf"
+        AUV2_SUBTYPE_CODE "${ARG_AU_CODE}"
+        AUV2_INSTRUMENT_TYPE "aufx"
+        ${standalone})
+
+    if(APPLE)
+        # clap-wrapper copies the Audio Unit's Info.plist in only when it relinks, and every
+        # re-configure resets it. Copy it on each build, or macOS does not see the plugin.
+        set(plist $<TARGET_FILE_DIR:${target}_auv2>/../Info.plist)
+        add_custom_target(${target}_auv2_plist ALL
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    ${CMAKE_BINARY_DIR}/${target}_auv2-build-helper-output/auv2_Info.plist ${plist}
+            COMMAND codesign --force --sign - $<TARGET_BUNDLE_DIR:${target}_auv2>
+            VERBATIM)
+        add_dependencies(${target}_auv2_plist ${target}_auv2)
+        add_test(NAME au_plist_${target}
+            COMMAND plutil -extract AudioComponents.0.subtype raw ${plist})
+        set_tests_properties(au_plist_${target} PROPERTIES PASS_REGULAR_EXPRESSION "^${ARG_AU_CODE}")
+    endif()
+
+    # Both official validators, as tests.
+    if(APPLE)
+        set(clap $<TARGET_BUNDLE_DIR:${target}_clap>)
+        set(vst3 $<TARGET_BUNDLE_DIR:${target}_vst3>)
+    else()
+        set(clap $<TARGET_FILE:${target}_clap>)
+        set(vst3 $<TARGET_FILE_DIR:${target}_vst3>/../..)
+    endif()
+    add_test(NAME clap_${target}
+        COMMAND ${HAFEN_TOOLS}/clap-validator/clap-validator${CMAKE_EXECUTABLE_SUFFIX} validate ${clap})
+    add_test(NAME vst3_${target} COMMAND validator ${vst3})
+    add_dependencies(${target}_vst3 validator)
+endfunction()

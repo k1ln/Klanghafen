@@ -1,13 +1,10 @@
-// Runs the .wasm file with Wasmtime, in development and release. It is loaded at run time,
-// so it can be swapped while the plugin runs.
+// Runs a .wasm module with Wasmtime, in development and release. Modules are loaded at run
+// time, so they can be swapped while the plugin runs.
 #include "engine.h"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
-#include <iterator>
-#include <vector>
 
 #include <wasmtime.h>
 
@@ -23,7 +20,7 @@ public:
         if (engine_) wasm_engine_delete(engine_);
     }
 
-    bool load(const std::vector<std::uint8_t>& wasm)
+    bool load(const std::uint8_t* wasm, std::size_t size)
     {
         wasm_config_t* config = wasm_config_new();
         // Explicit bounds checks: a plugin must not install signal handlers in its host.
@@ -32,7 +29,7 @@ public:
         wasmtime_config_max_wasm_stack_set(config, 128 * 1024); // audio threads have small stacks
         engine_ = wasm_engine_new_with_config(config);
 
-        if (!check(wasmtime_module_new(engine_, wasm.data(), wasm.size(), &module_), nullptr))
+        if (!check(wasmtime_module_new(engine_, wasm, size, &module_), nullptr))
             return false;
         store_ = wasmtime_store_new(engine_, nullptr, nullptr);
         context_ = wasmtime_store_context(store_);
@@ -143,13 +140,11 @@ private:
 
 } // namespace
 
-std::unique_ptr<Engine> makeWasmtimeEngine(const char* wasmPath)
+std::unique_ptr<Engine> makeWasmtimeEngine(const std::uint8_t* wasm, std::size_t size)
 {
-    std::ifstream file(wasmPath, std::ios::binary);
-    const std::vector<std::uint8_t> wasm { std::istreambuf_iterator<char>(file), {} };
     auto engine = std::make_unique<Wasmtime>();
-    if (wasm.empty() || !engine->load(wasm)) {
-        std::fprintf(stderr, "hafen: cannot load %s\n", wasmPath);
+    if (!engine->load(wasm, size)) {
+        std::fprintf(stderr, "hafen: cannot load the DSP module\n");
         return nullptr;
     }
     return engine;

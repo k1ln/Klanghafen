@@ -1,5 +1,7 @@
 // Runs one DSP module (see core/hafen_dsp.h). In the plugin: Wasmtime. In tests also native.
 #pragma once
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 
 #include "hafen_dsp.h"
@@ -21,6 +23,6 @@ protected:
 };
 
 std::unique_ptr<Engine> makeNativeEngine();                          // engine_native.cpp
-std::unique_ptr<Engine> makeWasmtimeEngine(const char* wasmPath);    // engine_wasmtime.cpp
+std::unique_ptr<Engine> makeWasmtimeEngine(const std::uint8_t* wasm, std::size_t size); // engine_wasmtime.cpp
 
 } // namespace hafen

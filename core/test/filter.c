@@ -1,6 +1,7 @@
 // CPU benchmark kernel: 8 lowpass biquads per channel. Recursive, so it cannot be vectorised,
 // which makes it closer to real DSP than a gain.
 #include <math.h>
+#include <string.h>
 
 #include "hafen_dsp.h"
 
@@ -17,7 +18,7 @@ void hafen_prepare(float sample_rate)
     b0 = b2 = b1 * 0.5f;
     a1 = -2.0f * cosf(w) / a0;
     a2 = (1.0f - alpha) / a0;
-    __builtin_memset(z, 0, sizeof z);
+    memset(z, 0, sizeof z);
 }
 
 float* hafen_buffer(int channel) { return buffers[channel]; }

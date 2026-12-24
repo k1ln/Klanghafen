@@ -1,4 +1,4 @@
-find_program(HAFEN_CARGO cargo HINTS $ENV{HOME}/.cargo/bin REQUIRED)
+find_program(HAFEN_CARGO cargo HINTS $ENV{HOME}/.cargo/bin $ENV{USERPROFILE}/.cargo/bin REQUIRED)
 set(_cargo_target ${CMAKE_BINARY_DIR}/cargo)
 hafen_dsp(rust SOURCES Cargo.toml src/lib.rs
     COMMAND ${HAFEN_CARGO} build --quiet --release --target wasm32-unknown-unknown

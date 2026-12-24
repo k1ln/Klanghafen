@@ -1,0 +1,42 @@
+# The plugin-format SDKs, pinned. CLAP is the core; clap-wrapper makes the other formats from it.
+include(FetchContent)
+set(FETCHCONTENT_QUIET TRUE)
+
+FetchContent_Declare(clap
+    GIT_REPOSITORY https://github.com/free-audio/clap.git GIT_TAG 1.2.11 GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(clap)
+
+# VST3 SDK, including Steinberg's validator. The version clap-wrapper is written against:
+# 3.8.1 does not compile with it.
+set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)
+set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES ON CACHE BOOL "" FORCE)
+set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
+set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
+if(APPLE)
+    # The SDK asks xcodebuild for a version, which the Command Line Tools don't have.
+    execute_process(COMMAND xcodebuild -version RESULT_VARIABLE _no_xcode OUTPUT_QUIET ERROR_QUIET)
+    if(_no_xcode)
+        set(ENV{XCODE_VERSION} 15)
+        set(XCODE_VERSION 15)
+    endif()
+endif()
+FetchContent_Declare(vst3sdk
+    GIT_REPOSITORY https://github.com/steinbergmedia/vst3sdk.git GIT_TAG v3.8.0_build_66 GIT_SHALLOW TRUE
+    GIT_SUBMODULES base cmake pluginterfaces public.sdk)
+FetchContent_MakeAvailable(vst3sdk)
+set(VST3_SDK_ROOT ${vst3sdk_SOURCE_DIR})
+
+if(APPLE)
+    FetchContent_Declare(audiounitsdk
+        GIT_REPOSITORY https://github.com/apple/AudioUnitSDK.git GIT_TAG AudioUnitSDK-1.1.0
+        GIT_SHALLOW TRUE SOURCE_SUBDIR none) # download only
+    FetchContent_MakeAvailable(audiounitsdk)
+    set(AUDIOUNIT_SDK_ROOT ${audiounitsdk_SOURCE_DIR})
+endif()
+
+# For the rest (RtAudio and friends, used by the standalone app).
+set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES ON CACHE BOOL "")
+FetchContent_Declare(clap_wrapper
+    GIT_REPOSITORY https://github.com/free-audio/clap-wrapper.git GIT_TAG v0.18.0 GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(clap_wrapper)

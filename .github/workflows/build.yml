@@ -1,0 +1,76 @@
+# Builds and validates every plugin format on macOS, Linux and Windows. Unsigned:
+# signing happens on a Mac.
+name: build
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+
+      - name: System packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y faust libasound2-dev libjack-jackd2-dev libpulse-dev libx11-dev libxext-dev
+
+      - name: Rust wasm target
+        run: rustup target add wasm32-unknown-unknown
+
+      - uses: actions/cache@v4
+        with:
+          path: build/tools/downloads
+          key: tools-${{ runner.os }}-${{ hashFiles('tools/setup.py') }}
+      - name: Compilers
+        run: python tools/setup.py
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test and validate (CLAP, VST3)
+        run: ctest --test-dir build -C Release -j 4 --output-on-failure
+
+      - name: Validate Audio Units
+        if: runner.os == 'macOS'
+        run: |
+          dir="$HOME/Library/Audio/Plug-Ins/Components"
+          mkdir -p "$dir"
+          cp -R build/plugins/*.component "$dir/"
+          for i in $(seq 30); do
+            [ "$(auval -a 2>/dev/null | grep -c Klhf)" -ge 7 ] && break
+            sleep 2
+          done
+          failed=0
+          for code in GnC1 GnCp GnRs GnZg GnAs GnNm GnFs; do
+            auval -v aufx $code Klhf > auval.log 2>&1 || { cat auval.log; failed=1; }
+            grep "AU VALIDATION" auval.log || true
+          done
+          exit $failed
+
+      # Only the C example: all seven would be hundreds of megabytes.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HafenGain_c-${{ runner.os }}
+          path: build/plugins/**/HafenGain_c*
+          retention-days: 7
+          if-no-files-found: error

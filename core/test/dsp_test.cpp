@@ -8,6 +8,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -73,13 +75,20 @@ double nanosPerFrame(hafen::Engine& engine, int block)
     return best;
 }
 
+std::unique_ptr<hafen::Engine> loadWasm(const char* path)
+{
+    std::ifstream file(path, std::ios::binary);
+    const std::vector<std::uint8_t> wasm { std::istreambuf_iterator<char>(file), {} };
+    return hafen::makeWasmtimeEngine(wasm.data(), wasm.size());
+}
+
 // Each fault must make process() return false, in a fresh engine every time.
 int checkTraps(const char* wasmPath)
 {
     const char* faults[] { "trap", "out of bounds", "stack overflow" };
     int failures = 0;
     for (int mode = 1; mode <= 3; ++mode) {
-        auto engine = hafen::makeWasmtimeEngine(wasmPath);
+        auto engine = loadWasm(wasmPath);
         Signal io;
         const bool caught = engine && engine->prepare(48000.0f) && engine->setParam(0, static_cast<float>(mode))
             && !engine->process(io.left.data(), io.right.data(), 64);
@@ -107,7 +116,7 @@ int main(int argc, char** argv)
 
     struct Entry { const char* name; std::unique_ptr<hafen::Engine> engine; };
     Entry entries[] { { "native", hafen::makeNativeEngine() },
-                      { "wasmtime", hafen::makeWasmtimeEngine(argv[1]) } };
+                      { "wasmtime", loadWasm(argv[1]) } };
 
     const Signal in;
     Signal reference[2];
