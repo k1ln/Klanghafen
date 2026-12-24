@@ -1,0 +1,21 @@
+{
+  "name": "klanghafen",
+  "displayName": "Klanghafen",
+  "description": "Audio plugins with hot reload: the plugin window, a scope, sound sources and keys inside VS Code.",
+  "version": "0.1.0",
+  "publisher": "klanghafen",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/k1ln/Klanghafen.git" },
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "activationEvents": ["workspaceContains:hafen"],
+  "contributes": {
+    "commands": [
+      { "command": "klanghafen.open", "title": "Open Plugin", "category": "Klanghafen" },
+      { "command": "klanghafen.new", "title": "New Plugin", "category": "Klanghafen" },
+      { "command": "klanghafen.stop", "title": "Stop", "category": "Klanghafen" },
+      { "command": "klanghafen.sign", "title": "Sign for Release (macOS)", "category": "Klanghafen" }
+    ]
+  }
+}

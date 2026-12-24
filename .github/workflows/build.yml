@@ -95,6 +95,9 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      - name: hafen check
+        run: python hafen check c/synth --json
+
       # Only that it compiles: there is no Pro Tools here. Nothing is uploaded, Avid's SDK is GPL3
       # or needs their license. Last, because configuring again undoes the Audio Unit's Info.plist.
       - name: AAX compiles

@@ -29,6 +29,7 @@ if(NOT EXISTS ${HAFEN_TOOLS}/zig)
 endif()
 
 enable_testing()
+add_test(NAME editor COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/core/test/editor_test.py)
 # Windows: link the C runtime statically, so users need no redistributable. clap-wrapper and the
 # VST3 SDK default to different runtimes, and mixing them does not link.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

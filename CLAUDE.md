@@ -14,6 +14,9 @@ The UI is plain HTML in the system WebView (ui/).
     cmake --build build --target bench     # CPU cost, runs one at a time
     ./hafen new my-synth -l zig -t synth   # a new plugin in plugins/, from a starter
     ./hafen dev my-synth                   # hot reload: DAW and browser preview, until Ctrl+C
+    ./hafen check my-synth --json          # build the wasm and play it: errors, silence, NaN
+    ./hafen edit my-synth                  # dev, and the editor in the browser
+    ./hafen vscode                         # the VS Code extension (vscode/)
     ./hafen sign my-synth                  # macOS: signed, notarized zip in build-release/dist
 
 `-DHAFEN_LANGUAGES="c;rust"` builds only those, if a compiler is missing.
@@ -21,6 +24,13 @@ The UI is plain HTML in the system WebView (ui/).
 `-DHAFEN_AAX=ON` adds AAX (macOS, Windows). Avid's SDK is GPL3 or commercial, so it is off.
 Audio Units are validated with `auval` after copying the .component into
 ~/Library/Audio/Plug-Ins/Components (see .github/workflows/build.yml).
+
+## After changing audio code
+
+Run `./hafen check NAME --json` (NAME: a folder, a name in plugins/ or examples/, or `rust/synth`
+and so on). It needs no DAW and no ears, exits 0 only if all is well, and names compile errors with
+file and line. `--wav out.wav` writes the sound. Do not report audio code as working without it.
+Do not run `hafen dev` or `edit` to test: they run until stopped.
 
 ## Where things are
 
@@ -43,7 +53,11 @@ Audio Units are validated with `auval` after copying the .component into
 | tools/wclap.py | Builds a WebCLAP: wasm2c on the .wasm, then core/host compiled to wasm with zig |
 | core/host/reload.h | Hot reload, only in `HAFEN_DEV=ON` builds (build-dev/) |
 | hafen | The developer command (`new`, `dev`, `sign`): build, watch, preview server, release |
-| web/preview/ | Browser preview: the .wasm in an AudioWorklet. Plain HTML and JS |
+| web/preview/ | The editor and preview page: the .wasm in an AudioWorklet, scope, code. Plain HTML and JS |
+| tools/preview.py | Its server: the plugin's files, the last build's errors |
+| tools/check.mjs | What `hafen check` runs: plays a .wasm and measures it |
+| vscode/ | The VS Code extension: runs `hafen dev` and shows that page. Plain JS, no build step |
+| docs/ | guide.md for users, status.md, formats.md |
 | core/test/ | plugin_test.cpp: a small CLAP host; wclap_test.mjs: a small WebCLAP host; lv2_test.cpp and lv2_ui_test.cpp: LV2 hosts; template_test.cpp: the starters; dsp, reload, window |
 | docs/formats.md | What VST3 and Audio Unit cannot do here |
 | cmake/Dsp.cmake | Every folder with a plugin.json: build the .wasm and the plugin |

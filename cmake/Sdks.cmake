@@ -47,7 +47,7 @@ if(APPLE)
 endif()
 
 # AAX (Pro Tools): off unless asked for, because Avid's SDK is GPL3, or needs Avid's own license.
-# See the README. -DAAX_SDK_ROOT=<folder> uses your copy of the SDK instead of this one.
+# See docs/guide.md. -DAAX_SDK_ROOT=<folder> uses your copy of the SDK instead of this one.
 option(HAFEN_AAX "Also build AAX for Pro Tools (macOS, and Windows on x64 with MSVC)" OFF)
 if(HAFEN_AAX AND NOT (APPLE OR MSVC))
     message(STATUS "hafen: no AAX here, it exists on macOS and Windows (MSVC) only")

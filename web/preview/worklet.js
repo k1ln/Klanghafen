@@ -5,11 +5,10 @@ class HafenDsp extends AudioWorkletProcessor {
         this.layout = processorOptions; // channels of each input and output bus
         this.dsp = null;
         this.params = new Map();
-        this.peak = 0;
-        this.blocks = 0;
         this.port.onmessage = ({ data }) => {
             if (data.wasm) this.load(data.wasm);
             else if (data.note) this.note(data.note);
+            else if (data.midi) this.dsp?.hafen_midi?.(...data.midi);
             else {
                 this.params.set(data.param, data.value);
                 this.dsp?.hafen_set_param(data.param, data.value);
@@ -29,9 +28,9 @@ class HafenDsp extends AudioWorkletProcessor {
         }
     }
 
-    note({ key, on }) {
-        if (on) this.dsp?.hafen_note_on?.(key, 0, key, 0.8);
-        else this.dsp?.hafen_note_off?.(key, 0, key, 0);
+    note({ key, on, velocity, channel }) {
+        if (on) this.dsp?.hafen_note_on?.(key, channel, key, velocity);
+        else this.dsp?.hafen_note_off?.(key, channel, key, 0);
     }
 
     process(inputs, outputs) {
@@ -55,11 +54,6 @@ class HafenDsp extends AudioWorkletProcessor {
                 for (const samples of output) samples.fill(0);
                 this.port.postMessage({ error: String(error) });
             }
-        }
-        for (const sample of output[0]) this.peak = Math.max(this.peak, Math.abs(sample));
-        if (++this.blocks % 32 === 0) {
-            this.port.postMessage({ peak: this.peak });
-            this.peak = 0;
         }
         return true;
     }

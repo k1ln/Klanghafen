@@ -2,13 +2,20 @@
 """Klanghafen's developer command.
 
     ./hafen new my-synth --language zig --type synth
-    ./hafen dev my-synth          (Windows: python hafen ...)
+    ./hafen edit my-synth         (Windows: python hafen ...)
+    ./hafen dev my-synth
+    ./hafen check my-synth        (does it build, and what comes out? --json for programs)
+    ./hafen vscode                (installs the VS Code extension)
     ./hafen sign my-synth         (macOS only)
 
 new   starts a plugin in plugins/, as a copy of one of the starters in languages/.
 dev   takes a plugin folder, or the name of one in plugins/ or examples/ (or "rust", "rust/synth"
       for a starter). Builds a development plugin, then rebuilds its wasm whenever a source file
-      changes. A DAW and the browser preview pick up each new build while they run.
+      changes. A DAW and the browser page pick up each new build while they run.
+check builds the plugin's wasm and runs it without a DAW: errors with file and line, loudness, silence,
+      broken numbers, every parameter at both ends. Needs Node.js. --wav writes what it heard.
+edit  dev, and opens the editor in your browser: source files, plugin window, scope, inputs, keys.
+vscode builds the VS Code extension, which shows the same page inside VS Code, and installs it.
 sign  builds plugins for release, signs them with your Developer ID, has Apple notarize them and
       writes one .zip per plugin into build-release/dist/. With --aax also the Pro Tools plugin,
       signed with PACE's wraptool (PACE_ACCOUNT, PACE_WCGUID and PACE_PASSWORD in the environment).
@@ -19,20 +26,23 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
 import time
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import webbrowser
+import zipfile
 from pathlib import Path
-from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "tools"))
 import manifest  # noqa: E402  (tools/manifest.py: reads plugin.json)
+import preview  # noqa: E402  (tools/preview.py: the server of the editor page)
 
 BUILD = ROOT / "build-dev"  # apart from build/, so a release never contains the reloader
 RELEASE = ROOT / "build-release"  # only what "hafen sign" hands out
+CHECK = ROOT / "build-check"  # for "hafen check", so it does not disturb a running "hafen dev"
 EXE = ".exe" if os.name == "nt" else ""
 
 
@@ -40,11 +50,18 @@ def say(message):
     print(f"hafen: {message}", flush=True)
 
 
-def cmake(*args, quiet=True):
+output = ""  # of the last cmake run, for the editor page
+
+
+def cmake(*args, quiet=True, show=True):
+    global output
     result = subprocess.run(["cmake", *map(str, args)], capture_output=quiet, text=True,
                             errors="replace")
-    if result.returncode and quiet:
+    output = f"{result.stdout}\n{result.stderr}"
+    if result.returncode and quiet and show:
         print(result.stdout[-6000:], result.stderr[-6000:], sep="\n", flush=True)
+        if "agreed to the Xcode license" in output:
+            say("accept Apple's Xcode license once, in a terminal: sudo xcodebuild -license")
     return result.returncode == 0
 
 
@@ -112,73 +129,6 @@ def install(file):
         say(f"cannot install {target}: {error} (is it open in a DAW?)")
         return
     say(f"installed {target}. If your DAW does not list it, rescan plugins once.")
-
-
-def inside(folder, path):
-    """folder/path, or None if that is not a file in the folder."""
-    wanted = (folder / path).resolve()
-    return wanted if wanted.is_relative_to(folder) and wanted.is_file() else None
-
-
-def serve(folder, name, port):
-    """The browser preview: web/preview plus the current wasm. Reachable from this computer only."""
-    live = BUILD / "live" / f"{name}.wasm"
-    ui_folders = [folder / "ui", ROOT / "ui"]  # the plugin's own page first, as in the plugin
-
-    class Handler(SimpleHTTPRequestHandler):
-        extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
-
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=str(ROOT / "web" / "preview"), **kwargs)
-
-        def translate_path(self, path):
-            path = path.split("?")[0]
-            if path.startswith("/ui/"):
-                wanted = unquote(path[4:]) or "index.html"
-                for ui in ui_folders:
-                    if found := inside(ui, wanted):
-                        return str(found)
-                return str(ROOT / "ui" / "not-found")
-            return super().translate_path(path)
-
-        def do_GET(self):
-            path = self.path.split("?")[0]
-            if path == "/ui/stamp":
-                stamp = max((f.stat().st_mtime_ns for ui in ui_folders for f in ui.rglob("*")), default=0)
-                self.reply(str(stamp).encode(), "text/plain")
-            elif path == "/version":
-                self.reply(str(live.stat().st_mtime_ns).encode(), "text/plain")
-            elif path == "/dsp.wasm":
-                self.reply(live.read_bytes(), "application/wasm")
-            elif path == "/plugin.json":
-                try:
-                    self.reply(json.dumps(manifest.load(folder)).encode(), "application/json")
-                except SystemExit as error:  # what is wrong with it
-                    self.send_error(500, str(error))
-            else:
-                super().do_GET()
-
-        def reply(self, body, kind):
-            self.send_response(200)
-            self.send_header("Content-Type", kind)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def end_headers(self):
-            self.send_header("Cache-Control", "no-store")
-            super().end_headers()
-
-        def log_message(self, *args):
-            pass
-
-    try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    except OSError as error:
-        say(f"no browser preview, port {port}: {error}. Use --port.")
-        return
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    say(f"browser preview: http://127.0.0.1:{port}")
 
 
 def sources(folder, language):
@@ -266,7 +216,21 @@ def new(options):
     say("before you share it, set your own id in plugin.json: hosts know the plugin by it")
 
 
+def stop_with_stdin():
+    """For the VS Code extension: it holds the other end of stdin, so this also ends when VS Code
+    is killed. A build that runs is in the same process group and ends too."""
+    def wait():
+        while sys.stdin.buffer.read(1024):
+            pass
+        if os.name != "nt" and os.getpgrp() == os.getpid():
+            os.killpg(os.getpgrp(), signal.SIGTERM)
+        os._exit(0)
+    threading.Thread(target=wait, daemon=True).start()
+
+
 def dev(options):
+    if options.stop_with_stdin:
+        stop_with_stdin()
     folder = find_plugin(options.plugin)
     plugin = manifest.load(folder)
     name, language = plugin["file"], plugin["language"]
@@ -275,6 +239,7 @@ def dev(options):
 
     say(f"building the development plugin (the first time takes a few minutes)")
     seen = sources(folder, language)
+    own_window = (folder / "ui").is_dir()
     if not (configure(folder, language) and build(f"wasm_{name}", f"{name}_clap")):
         sys.exit("hafen: the build failed")
     publish(name)
@@ -282,21 +247,37 @@ def dev(options):
         return
     if not options.no_install:
         install(name)
+    state = preview.Build(folder)
     if not options.no_web:
-        serve(folder, name, options.port)
+        try:
+            address = preview.serve(folder, BUILD / "live" / f"{name}.wasm", options.port, state)
+        except OSError as error:
+            say(f"no browser page, port {options.port}: {error}. Use --port.")
+            if options.open:
+                sys.exit(1)
+        else:
+            say(f"editor and preview: {address}")
+            if options.open:
+                webbrowser.open(address)
     say(f"watching {folder}. Ctrl+C stops.")
 
     manifest_file = folder / "plugin.json"
     while True:
         time.sleep(0.2)
         now = sources(folder, language)
+        # A first window of its own: which folders the page comes from is set when configuring.
+        if (folder / "ui").is_dir() != own_window:
+            own_window = not own_window
+            if configure(folder, language) and build(f"{name}_clap"):
+                say("the plugin has another window folder now: close and reopen its window in the DAW")
         if now == seen:
             continue
         new_manifest = now.get(manifest_file) != seen.get(manifest_file)
         seen = now
         started = time.monotonic()
         # Buses and parameters are compiled into the plugin, so a new plugin.json means a new plugin.
-        if build(f"wasm_{name}", *([f"{name}_clap"] if new_manifest else [])):
+        ok = build(f"wasm_{name}", *([f"{name}_clap"] if new_manifest else []))
+        if ok:
             publish(name)
             say(f"reloaded in {time.monotonic() - started:.1f} s")
             if new_manifest:
@@ -305,6 +286,100 @@ def dev(options):
                     install(name)
         else:
             say("build failed, the previous version keeps playing")
+        state.done(ok, output)
+
+
+def check(options):
+    """Builds the wasm and runs it. Exit code 0 only if it built and nothing is wrong."""
+    folder = find_plugin(options.plugin)
+    if not (node := shutil.which("node")):
+        sys.exit("hafen: check needs Node.js")
+    report = {"ok": False, "plugin": None, "built": False, "problems": [], "errors": [], "warnings": [],
+              "notes": [], "sound": {}}
+    try:
+        plugin = manifest.load(folder)
+    except SystemExit as error:
+        report["errors"] = [str(error)]
+    else:
+        name = report["plugin"] = plugin["file"]
+        report["built"] = (cmake("-S", ROOT, "-B", CHECK, f"-DHAFEN_LANGUAGES={plugin['language']}",
+                                 f"-DHAFEN_PLUGINS={folder.as_posix()}", "-DHAFEN_WCLAP=OFF", *downloaded(),
+                                 show=False)
+                           and cmake("--build", CHECK, "--config", "Release", "--target", f"wasm_{name}",
+                                     show=False))
+        if not report["built"]:
+            report["problems"] = preview.problems(folder, output)
+            report["errors"] = [f"{p['file']}:{p['line']}: {p['message']}" for p in report["problems"]
+                                if not p["warning"]] or [output[-4000:].strip()]
+        else:
+            command = [node, str(ROOT / "tools" / "check.mjs"), str(CHECK / "dsp" / f"{name}.wasm")]
+            if options.wav:
+                command += ["--wav", str(Path(options.wav).resolve())]
+            result = subprocess.run(command, input=json.dumps(plugin), capture_output=True, text=True,
+                                    encoding="utf-8", errors="replace", timeout=300)
+            if result.returncode:
+                report["errors"] = [result.stderr.strip()[-4000:]]
+            else:
+                report.update(json.loads(result.stdout.splitlines()[-1]))
+    if options.json:
+        print(json.dumps(report, indent=2))
+    else:
+        for kind in ("errors", "warnings", "notes"):
+            for text in report[kind]:
+                say(f"{kind[:-1]}: {text}")
+        if report["sound"]:
+            say("sound: " + ", ".join(f"{key} {value}" for key, value in report["sound"].items()))
+        say("ok" if report["ok"] else "NOT ok")
+    sys.exit(0 if report["ok"] else 1)
+
+
+def code_command():
+    """VS Code's command line tool."""
+    places = [shutil.which("code"),
+              "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"]
+    return next((p for p in places if p and Path(p).is_file()), None)
+
+
+def vscode(options):
+    """A .vsix is a zip of the extension and two files that describe it. No packaging tool needed."""
+    source = ROOT / "vscode"
+    package = json.loads((source / "package.json").read_text(encoding="utf-8"))
+    target = ROOT / "build" / f"{package['name']}-{package['version']}.vsix"
+    target.parent.mkdir(exist_ok=True)
+    listing = f"""<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
+  <Metadata>
+    <Identity Language="en-US" Id="{package['name']}" Version="{package['version']}" Publisher="{package['publisher']}"/>
+    <DisplayName>{package['displayName']}</DisplayName>
+    <Description xml:space="preserve">{package['description']}</Description>
+  </Metadata>
+  <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code"/></Installation>
+  <Assets><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/></Assets>
+</PackageManifest>
+"""
+    types = """<?xml version="1.0" encoding="utf-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="json" ContentType="application/json"/>
+  <Default Extension="js" ContentType="application/javascript"/>
+  <Default Extension="md" ContentType="text/markdown"/>
+  <Default Extension="vsixmanifest" ContentType="text/xml"/>
+</Types>
+"""
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("extension.vsixmanifest", listing)
+        archive.writestr("[Content_Types].xml", types)
+        for file in sorted(source.iterdir()):
+            if file.is_file():
+                archive.write(file, f"extension/{file.name}")
+    say(f"built {target.relative_to(ROOT).as_posix()}")
+    code = code_command()
+    if options.no_install or not code:
+        say(f"install it in VS Code: Extensions, the ... menu, Install from VSIX: {target}")
+        return
+    command = [code, "--install-extension", str(target), "--force"]
+    if subprocess.run(command, shell=os.name == "nt").returncode:
+        sys.exit("hafen: VS Code did not install it")
+    say("installed. In VS Code, open this folder and run 'Klanghafen: Open Plugin' (Cmd/Ctrl+Shift+P)")
 
 
 def run(*command):
@@ -337,7 +412,7 @@ def find_wraptool():
               "/Applications/PACEAntiPiracy/Eden/Fusion/Versions/5/bin/wraptool"]
     tool = next((place for place in places if place and Path(place).is_file()), None)
     if not tool:
-        sys.exit("hafen: no wraptool. PACE gives it to you once Avid agrees (README, AAX). "
+        sys.exit("hafen: no wraptool. PACE gives it to you once Avid agrees (docs/guide.md, AAX). "
                  "If it is installed somewhere else, set HAFEN_WRAPTOOL.")
     if missing := [name for name in ("PACE_ACCOUNT", "PACE_WCGUID") if not os.environ.get(name)]:
         sys.exit(f"hafen: set {' and '.join(missing)} (from your PACE account) to sign AAX")
@@ -445,13 +520,24 @@ def main():
                          help="what to start from (default gain)")
     command.add_argument("--id", help="plugin id, for example com.yourname.mysynth")
     command.set_defaults(run=new)
-    command = commands.add_parser("dev", help="build one plugin and hot reload it on every change")
-    command.add_argument("plugin", help="a plugin folder, or its name in plugins/, examples/ or languages/")
-    command.add_argument("--no-install", action="store_true", help="do not put the plugin in the CLAP folder")
-    command.add_argument("--no-web", action="store_true", help="no browser preview")
-    command.add_argument("--port", type=int, default=8321, help="browser preview port (default 8321)")
-    command.add_argument("--once", action="store_true", help="build and exit, without installing or watching")
-    command.set_defaults(run=dev)
+    for word, text in (("dev", "build one plugin and hot reload it on every change"),
+                       ("edit", "dev, and open the editor in the browser")):
+        command = commands.add_parser(word, help=text)
+        command.add_argument("plugin", help="a plugin folder, or its name in plugins/, examples/ or languages/")
+        command.add_argument("--no-install", action="store_true", help="do not put the plugin in the CLAP folder")
+        command.add_argument("--no-web", action="store_true", help="no browser page")
+        command.add_argument("--port", type=int, default=8321, help="browser page port (default 8321)")
+        command.add_argument("--once", action="store_true", help="build and exit, without installing or watching")
+        command.add_argument("--stop-with-stdin", action="store_true", help=argparse.SUPPRESS)
+        command.set_defaults(run=dev, open=word == "edit")
+    command = commands.add_parser("check", help="build the wasm, run it and report, without a DAW")
+    command.add_argument("plugin", help="as for dev")
+    command.add_argument("--json", action="store_true", help="the report as JSON")
+    command.add_argument("--wav", help="write what came out to this file")
+    command.set_defaults(run=check)
+    command = commands.add_parser("vscode", help="build and install the VS Code extension")
+    command.add_argument("--no-install", action="store_true", help="only build the .vsix file")
+    command.set_defaults(run=vscode)
     command = commands.add_parser("sign", help="macOS: build, sign and notarize plugins for release")
     command.add_argument("plugins", nargs="+", metavar="plugin", help="as for dev; several may be given")
     command.add_argument("--profile", default=os.environ.get("HAFEN_NOTARY_PROFILE", "hafen"),

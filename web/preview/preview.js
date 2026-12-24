@@ -1,8 +1,13 @@
-// The page side of the preview: audio graph, controls, and asking the server for new builds.
-// The DSP itself runs in worklet.js, on the audio thread.
+// The page of "hafen dev": the plugin's window, what to feed it, and what comes out.
+// The DSP itself runs in worklet.js, on the audio thread. The code view is in code.js; with
+// ?panel in the address (the VS Code extension) there is none.
+import { scope } from './scope.js';
+
 const $ = id => document.getElementById(id);
-let context, node, fileBuffer, plugin, version = null, loads = 0;
-const playing = []; // the source of each input bus
+const panel = new URLSearchParams(location.search).has('panel');
+let context, node, plugin, pluginText, fileBuffer, version = null, loads = 0;
+let inputTap, outputTap, dry, wet, volume;
+const playing = []; // the source of each input bus: { stop() }
 const values = new Map(); // parameter values by id, as the plugin would hold them
 
 const fetchText = async url => {
@@ -12,27 +17,34 @@ const fetchText = async url => {
 };
 
 // plugin.json decides what the page shows. It is read before the plugin's page is loaded.
-const ready = (async () => {
-    const text = await fetchText('plugin.json');
+function show(text) {
+    pluginText = text;
     plugin = JSON.parse(text);
-    for (const p of plugin.params) values.set(p.id, p.default);
-    document.title = `${plugin.name}: preview`;
+    for (const p of plugin.params) if (!values.has(p.id)) values.set(p.id, p.default);
+    document.title = `${plugin.name}: Klanghafen`;
     $('inputRow').hidden = !plugin.inputs.length;
     $('sidechainRow').hidden = plugin.inputs.length < 2;
     $('keysRow').hidden = plugin.type !== 'instrument';
     [$('ui').width, $('ui').height] = plugin.window;
     $('ui').src = 'ui/index.html';
+}
+
+const ready = (async () => {
+    show(await fetchText('plugin.json'));
     // A changed plugin.json means other controls, buses or parameters.
     setInterval(async () => {
-        if (await fetchText('plugin.json').catch(() => text) !== text) location.reload();
+        const text = await fetchText('plugin.json').catch(() => pluginText);
+        if (text === pluginText) return;
+        release();
+        show(text);
+        if (context) connect();
     }, 1000);
 })();
 
-async function start() {
-    $('start').disabled = true;
-    await ready;
-    context = new AudioContext();
-    await context.audioWorklet.addModule('worklet.js');
+// The part of the audio graph that depends on plugin.json. Called again when it changes.
+function connect() {
+    playing.splice(0).forEach(source => source?.stop());
+    node?.disconnect();
     const channels = buses => buses.map(bus => bus.channels);
     node = new AudioWorkletNode(context, 'hafen-dsp', {
         numberOfInputs: plugin.inputs.length,
@@ -41,52 +53,120 @@ async function start() {
     node.port.onmessage = ({ data }) => {
         if (data.loaded) $('status').textContent = `Loaded build ${++loads}.`;
         if (data.error) $('status').textContent = `DSP error: ${data.error}`;
-        if (data.peak !== undefined) {
-            const db = 20 * Math.log10(data.peak);
-            $('meter').value = Math.max(db, -60);
-            $('level').textContent = `${Number.isFinite(db) ? db.toFixed(1) : '-inf'} dB`;
-        }
     };
-    node.connect(context.destination);
+    node.connect(wet);
     values.forEach((value, param) => node.port.postMessage({ param, value }));
+    version = null; // send it the wasm
     plugin.inputs.forEach((_, bus) => play(bus));
+}
+
+async function start() {
+    await ready;
+    context = new AudioContext();
+    await context.audioWorklet.addModule('worklet.js');
+    // wet: the plugin's output; dry: its input, heard instead with "Bypass".
+    wet = new GainNode(context);
+    dry = new GainNode(context);
+    volume = new GainNode(context);
+    outputTap = new AnalyserNode(context, { fftSize: 16384 });
+    inputTap = new AnalyserNode(context, { fftSize: 16384 });
+    // The scope and the meter are before the volume: they show the plugin, not the speakers.
+    wet.connect(outputTap);
+    dry.connect(outputTap);
+    outputTap.connect(volume).connect(context.destination);
+    setInterval(level, 100);
+    listen();
+    connect();
+    $('start').textContent = 'Stop audio';
     poll();
 }
 
-function noise(seconds) {
-    const buffer = context.createBuffer(1, context.sampleRate * seconds, context.sampleRate);
-    const samples = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() - 0.5) * 0.3;
-    return buffer;
+function listen() {
+    if (!context) return;
+    const bypass = $('bypass').checked && plugin.inputs.length > 0;
+    wet.gain.value = bypass ? 0 : 1;
+    dry.gain.value = bypass ? 1 : 0;
+    volume.gain.value = Number($('volume').value);
 }
 
-// Short bursts twice a second, to see a sidechain work.
-function pulses() {
-    const buffer = context.createBuffer(1, context.sampleRate / 2, context.sampleRate);
-    const samples = buffer.getChannelData(0);
-    for (let i = 0; i < context.sampleRate * 0.1; i++)
-        samples[i] = Math.sin(2 * Math.PI * 60 * i / context.sampleRate);
-    return buffer;
+const recent = new Float32Array(4096);
+function level() {
+    outputTap.getFloatTimeDomainData(recent);
+    const db = 20 * Math.log10(recent.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0));
+    $('meter').value = Math.max(db, -60);
+    $('peak').textContent = `${Number.isFinite(db) ? db.toFixed(1) : '-inf'} dB`;
+}
+
+const hertz = () => 30 * Math.pow(200, Number($('pitch').value)); // 30 Hz to 6 kHz
+
+function buffer(seconds, fill) {
+    const made = context.createBuffer(1, Math.round(context.sampleRate * seconds), context.sampleRate);
+    const samples = made.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = fill(i / context.sampleRate, i);
+    return made;
+}
+
+const buffers = {
+    noise: () => buffer(1, () => Math.random() * 2 - 1),
+    clicks: () => buffer(0.5, (_, i) => i < 8 ? 1 : 0),
+    // Short bursts twice a second, to see a sidechain work.
+    pulse: () => buffer(0.5, time => time < 0.1 ? Math.sin(2 * Math.PI * 60 * time) * 5 : 0),
+    // 20 Hz to 20 kHz in four seconds, each octave equally long.
+    sweep: () => buffer(4, time => Math.sin(2 * Math.PI * 20 * 4 / Math.log(1000) * (Math.pow(1000, time / 4) - 1))),
+    file: () => fileBuffer,
+};
+
+async function source(choice, into) {
+    if (choice === 'mic') {
+        const stream = await navigator.mediaDevices.getUserMedia(
+            { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        const made = new MediaStreamAudioSourceNode(context, { mediaStream: stream });
+        made.connect(into);
+        return { stop: () => { made.disconnect(); stream.getTracks().forEach(track => track.stop()); } };
+    }
+    const tone = choice === 'saw' || choice === 'sine';
+    if (!tone && !buffers[choice]?.()) return null; // silence, or no file chosen yet
+    const made = tone
+        ? new OscillatorNode(context, { type: choice === 'saw' ? 'sawtooth' : 'sine', frequency: hertz() })
+        : new AudioBufferSourceNode(context, { buffer: buffers[choice](), loop: true });
+    made.connect(into);
+    made.start();
+    return { oscillator: tone ? made : null, stop: () => { made.stop(); made.disconnect(); into.disconnect(); } };
 }
 
 // Bus 0 is the main input, bus 1 the sidechain.
-function play(bus) {
+const wanted = [0, 0];
+async function play(bus) {
     if (!context || !node || bus >= plugin.inputs.length) return;
+    const turn = ++wanted[bus], target = node;
     playing[bus]?.stop();
     playing[bus] = null;
     const choice = $(bus ? 'sidechain' : 'source').value;
-    if (choice === 'none') return;
-    let source;
-    if (choice === 'tone') {
-        source = new OscillatorNode(context, { type: 'sawtooth', frequency: 110 });
-        source.connect(new GainNode(context, { gain: 0.2 })).connect(node, 0, bus);
-    } else {
-        const buffer = choice === 'noise' ? noise(1) : choice === 'pulse' ? pulses() : fileBuffer;
-        source = new AudioBufferSourceNode(context, { buffer, loop: true });
-        source.connect(node, 0, bus);
+    const level = new GainNode(context, { gain: bus ? 0.2 : Number($('level').value) });
+    let made;
+    try {
+        made = await source(choice, level);
+    } catch (error) { // no microphone, or not allowed
+        $('status').textContent = `No ${choice === 'mic' ? 'microphone' : 'sound'}: ${error.message}`;
+        return;
     }
-    source.start();
-    playing[bus] = source;
+    if (turn !== wanted[bus] || target !== node) return made?.stop(); // chosen again meanwhile
+    if (!made) return;
+    level.connect(node, 0, bus);
+    if (!bus) {
+        level.connect(inputTap);
+        level.connect(dry);
+    }
+    playing[bus] = { ...made, level, stop: () => { made.stop(); level.disconnect(); } };
+}
+
+function inputChoice() {
+    const choice = $('source').value;
+    $('pitchRow').hidden = choice !== 'saw' && choice !== 'sine';
+    $('audioFile').hidden = choice !== 'file';
+    $('micHint').hidden = choice !== 'mic';
+    $('hertz').textContent = `${Math.round(hertz())} Hz`;
+    play(0);
 }
 
 // The preview plays the plugin's part for ui/hafen.js, which runs in the frame.
@@ -116,52 +196,140 @@ window.addEventListener('message', async ({ source: from, origin, data }) => {
 });
 
 async function poll() {
+    const target = node;
     try {
         const latest = await fetchText('version');
         if (latest !== version) {
             const wasm = await (await fetch('dsp.wasm', { cache: 'no-store' })).arrayBuffer();
-            node.port.postMessage({ wasm }, [wasm]);
-            version = latest;
+            target.port.postMessage({ wasm }, [wasm]);
+            if (target === node) version = latest;
         }
     } catch {
-        $('status').textContent = 'The hafen dev command is not running.';
+        $('status').textContent = 'The hafen command is not running.';
         version = null;
     }
     setTimeout(poll, 300);
 }
 
-// The keyboard of an instrument: two computer keyboard rows, C4 to C5.
+// The keyboard of an instrument: the computer keys A to K, one octave up from the lowest C.
+const letters = 'awsedftgyhujk';
+let lowest = 60;
 const held = new Set();
-function note(key, on) {
+
+function note(key, on, velocity = 0.8, channel = 0) {
     if (on === held.has(key)) return;
     held[on ? 'add' : 'delete'](key);
-    node?.port.postMessage({ note: { key, on } });
-    $('keys').children[key - 60].classList.toggle('down', on);
+    node?.port.postMessage({ note: { key, on, velocity, channel } });
+    $('keys').children[key - lowest]?.classList.toggle('down', on);
 }
-[...'awsedftgyhujk'].forEach((letter, i) => {
-    const key = 60 + i, button = document.createElement('button');
-    button.textContent = letter.toUpperCase();
-    button.className = [1, 3, 6, 8, 10].includes(i % 12) ? 'black' : '';
-    button.onpointerdown = () => note(key, true);
-    button.onpointerup = button.onpointerleave = () => note(key, false);
-    $('keys').append(button);
-    for (const [type, on] of [['keydown', true], ['keyup', false]])
-        window.addEventListener(type, event => {
-            if (plugin?.type === 'instrument' && !event.repeat && event.key.toLowerCase() === letter)
-                note(key, on);
-        });
-});
 
-$('start').onclick = () => start().catch(error => $('status').textContent = String(error));
-$('source').onchange = () => play(0);
+const release = () => [...held].forEach(key => note(key, false));
+
+function octave(step) {
+    release();
+    lowest = Math.min(Math.max(lowest + 12 * step, 0), 108);
+    [...$('keys').children].forEach((button, i) => button.textContent =
+        i % 12 ? letters[i].toUpperCase() : `${letters[i].toUpperCase()} C${(lowest + i) / 12 - 1}`);
+}
+
+[...letters].forEach((_, i) => {
+    const button = document.createElement('button');
+    button.className = [1, 3, 6, 8, 10].includes(i % 12) ? 'black' : '';
+    button.onpointerdown = () => note(lowest + i, true);
+    button.onpointerup = button.onpointerleave = () => note(lowest + i, false);
+    $('keys').append(button);
+});
+octave(0);
+
+for (const [type, on] of [['keydown', true], ['keyup', false]])
+    window.addEventListener(type, event => {
+        // Typing into the code or a field plays nothing, and neither do shortcuts.
+        if (event.target.closest?.('input, textarea, select') || event.metaKey || event.ctrlKey) return;
+        if (plugin?.type !== 'instrument' || event.repeat) return;
+        const key = event.key.toLowerCase();
+        if (on && (key === 'z' || key === 'x')) octave(key === 'z' ? -1 : 1);
+        const i = letters.indexOf(key);
+        if (i >= 0 && key.length === 1) note(lowest + i, on);
+    });
+window.addEventListener('blur', release);
+
+async function useMidi() {
+    const access = await navigator.requestMIDIAccess();
+    const attach = () => {
+        for (const input of access.inputs.values())
+            input.onmidimessage = ({ data: [status, data1 = 0, data2 = 0] }) => {
+                const type = status & 0xf0, channel = status & 0x0f;
+                if (type === 0x90 && data2) note(data1, true, data2 / 127, channel);
+                else if (type === 0x80 || type === 0x90) note(data1, false, 0, channel);
+                else if (status < 0xf0) node?.port.postMessage({ midi: [status, data1, data2] });
+            };
+        const names = [...access.inputs.values()].map(input => input.name);
+        $('midiNote').textContent = names.length ? `Listening to ${names.join(', ')}` : 'No MIDI keyboard found.';
+    };
+    access.onstatechange = attach;
+    attach();
+}
+
+$('start').onclick = async () => {
+    const failed = error => $('status').textContent = String(error);
+    if (!context) {
+        $('start').disabled = true;
+        await start().catch(failed);
+        $('start').disabled = false;
+    } else if (context.state === 'running') {
+        release();
+        await context.suspend();
+        $('start').textContent = 'Start audio';
+    } else {
+        await context.resume();
+        $('start').textContent = 'Stop audio';
+    }
+};
+$('source').onchange = inputChoice;
 $('sidechain').onchange = () => play(1);
-$('file').onchange = async () => {
-    const file = $('file').files[0];
+$('bypass').onchange = $('volume').oninput = listen;
+$('level').oninput = () => playing[0]?.level.gain.setValueAtTime(Number($('level').value), 0);
+$('pitch').oninput = () => {
+    $('hertz').textContent = `${Math.round(hertz())} Hz`;
+    playing[0]?.oscillator?.frequency.setValueAtTime(hertz(), 0);
+};
+$('octaveDown').onclick = () => octave(-1);
+$('octaveUp').onclick = () => octave(1);
+$('midi').onclick = () => useMidi().catch(error => $('midiNote').textContent = `No MIDI: ${error.message}`);
+$('audioFile').onchange = async () => {
+    const file = $('audioFile').files[0];
     if (!file) return;
     if (!context) await start();
     fileBuffer = await context.decodeAudioData(await file.arrayBuffer());
-    if (!$('source').querySelector('[value=file]'))
-        $('source').add(new Option('Audio file', 'file'));
-    $('source').value = 'file';
     play(0);
 };
+inputChoice();
+scope($('scope'), { view: $('view'), zoom: $('zoom'), freeze: $('freeze') }, () => outputTap && {
+    input: plugin.inputs.length ? inputTap : null, output: outputTap, rate: context.sampleRate });
+
+// What the last build said. The code view marks the lines.
+let builds = -1, code = null;
+async function watchBuild() {
+    try {
+        const state = JSON.parse(await fetchText('build'));
+        if (state.n !== builds) {
+            builds = state.n;
+            $('build').className = state.ok ? '' : 'failed';
+            $('build').textContent = !state.n ? 'Ready. Save a file and the new sound plays.' : state.ok
+                ? 'Built: the new sound is playing.' : 'Build failed: the previous version keeps playing.';
+            code?.built(state);
+        }
+    } catch { /* said by poll() */ }
+    setTimeout(watchBuild, 400);
+}
+
+// Inside VS Code pages get no microphone and no MIDI keyboard. The panel's button opens a browser.
+if (panel) {
+    document.body.classList.add('panel');
+    const mic = $('source').querySelector('[value=mic]');
+    mic.disabled = true;
+    mic.textContent = 'Microphone (browser only)';
+    $('midi').disabled = true;
+    $('midi').textContent = 'MIDI keyboard (browser only)';
+} else code = await ready.then(async () => (await import('./code.js')).codeView(() => plugin));
+watchBuild();

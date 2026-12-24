@@ -21,7 +21,7 @@ around the CLAP plugin.
 | Saving your own, in the plugin window | yes | no | yes | yes | yes |
 
 "yes" means the path exists in the code. What has actually been run is listed under Status in the
-[README](../README.md): MIDI out, song position and offline rendering are tested only with the
+[status](status.md): MIDI out, song position and offline rendering are tested only with the
 CLAP and LV2 builds, surround only with CLAP. The WebCLAP has been tested for audio, notes, parameters, state and its window.
 
 ## LV2

@@ -31,6 +31,9 @@ VALIDATOR = ("https://github.com/free-audio/clap-validator/releases/download/0.4
 SIMDE = ("https://github.com/simd-everywhere/simde/archive/refs/tags/v0.8.2.tar.gz",  # headers, for WebCLAP
          "ed2a3268658f2f2a9b5367628a85ccd4cf9516460ed8604eed369653d49b25fb")
 
+ACE = ("https://registry.npmjs.org/ace-builds/-/ace-builds-1.45.2.tgz",  # the editor page's code view
+       "5260354a14533fa8e94572597b1ff53025b1bb0a9b2e25d50ecf2a01e57aa9e0")
+
 PINS = {
     "macos-arm64": {
         "zig": (ZIG + "aarch64-macos-0.17.1.tar.xz", "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d"),
@@ -152,7 +155,7 @@ def main():
     if not pins:
         sys.exit(f"No pinned tools for {platform.system()} {platform.machine()} yet.")
     (TOOLS / "downloads").mkdir(parents=True, exist_ok=True)
-    pins = {**pins, "simde": SIMDE}
+    pins = {**pins, "simde": SIMDE, "ace": ACE}
     with ThreadPoolExecutor(8) as pool:
         jobs = [pool.submit(install, i) for i in pins.items()] + [pool.submit(assemblyscript)]
         failed = False

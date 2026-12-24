@@ -2,35 +2,79 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Klanghafen DSP preview</title>
-<style>
-  body { font: 16px system-ui, sans-serif; max-width: 34rem; margin: 3rem auto; padding: 0 1rem; }
-  label { display: flex; gap: 1rem; align-items: center; margin: 1rem 0; }
-  label > span { width: 5rem; }
-  [hidden] { display: none !important; }
-  meter { flex: 1; }
-  iframe { border: 0; border-radius: 6px; max-width: 100%; }
-  #keys { display: flex; margin: 1rem 0; touch-action: none; user-select: none; -webkit-user-select: none; }
-  #keys button { flex: 1; height: 6rem; border: 1px solid #555; background: #fff; border-radius: 0 0 4px 4px; }
-  #keys button.black { background: #333; height: 4rem; }
-  #keys button.down { background: #5cc8ff; }
-</style>
-<h1>DSP preview</h1>
-<p>The plugin's page with its <code>.wasm</code>, loaded again after each build.</p>
-<button id="start">Start audio</button>
-<label id="inputRow"><span>Source</span>
-  <select id="source"><option value="tone">Test tone</option><option value="noise">Noise</option></select>
-  <input type="file" id="file" accept="audio/*"></label>
-<label id="sidechainRow" hidden><span>Sidechain</span>
-  <select id="sidechain"><option value="pulse">Pulses</option><option value="noise">Noise</option>
-    <option value="none">Not connected</option></select></label>
-<div id="keysRow" hidden>
-  <div id="keys"></div>
-  <p>Play with the mouse, or the keys A to K of the computer keyboard.</p>
-</div>
-<iframe id="ui" title="Plugin UI" width="420" height="240"></iframe>
-<label><span>Output</span><meter id="meter" min="-60" max="0" value="-60"></meter>
-  <output id="level">-inf dB</output></label>
-<p id="status">Not started.</p>
-<script src="preview.js"></script>
+<title>Klanghafen editor</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="editor.css">
+
+<section id="codePane">
+  <header>
+    <select id="file" aria-label="File"></select>
+    <button id="save" disabled>Save</button>
+    <button id="ownWindow" hidden title="Copies the default page into your plugin's ui/ folder">Make my own window</button>
+    <span id="fileNote"></span>
+  </header>
+  <div id="code"></div>
+  <ul id="problems" hidden></ul>
+  <details id="logBox" hidden><summary>Full build output</summary><pre id="log"></pre></details>
+</section>
+
+<main>
+  <p id="build" role="status">Ready. Save a file and the new sound plays.</p>
+  <iframe id="ui" title="Plugin window" width="420" height="240"></iframe>
+
+  <div class="row">
+    <button id="start">Start audio</button>
+    <label class="check"><input type="checkbox" id="bypass"> Bypass</label>
+    <label class="slide">Volume <input type="range" id="volume" min="0" max="1" step="0.01" value="1"></label>
+  </div>
+
+  <fieldset id="inputRow" hidden>
+    <legend>Input</legend>
+    <div class="row">
+      <select id="source" aria-label="Input source">
+        <option value="saw">Saw wave</option><option value="sine">Sine wave</option>
+        <option value="sweep">Sweep</option><option value="noise">Noise</option>
+        <option value="clicks">Clicks</option><option value="file">Audio file</option>
+        <option value="mic">Microphone</option><option value="none">Silence</option>
+      </select>
+      <input type="file" id="audioFile" accept="audio/*" hidden>
+    </div>
+    <label class="slide">Level <input type="range" id="level" min="0" max="1" step="0.01" value="0.2"></label>
+    <label class="slide" id="pitchRow">Pitch <input type="range" id="pitch" min="0" max="1" step="0.001" value="0.25">
+      <output id="hertz"></output></label>
+    <p class="hint" id="micHint" hidden>Use headphones: the microphone hears the speakers.</p>
+  </fieldset>
+
+  <fieldset id="sidechainRow" hidden>
+    <legend>Sidechain</legend>
+    <select id="sidechain" aria-label="Sidechain source"><option value="pulse">Pulses</option>
+      <option value="noise">Noise</option><option value="none">Not connected</option></select>
+  </fieldset>
+
+  <fieldset id="keysRow" hidden>
+    <legend>Keys</legend>
+    <div id="keys"></div>
+    <div class="row">
+      <button id="octaveDown" title="Computer key Z">Octave −</button>
+      <button id="octaveUp" title="Computer key X">Octave +</button>
+      <button id="midi">Use a MIDI keyboard</button>
+      <span id="midiNote" class="hint">Mouse, or the computer keys A to K.</span>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Scope</legend>
+    <canvas id="scope" width="520" height="180"></canvas>
+    <div class="row">
+      <select id="view" aria-label="Scope view"><option value="wave">Waveform</option><option value="spectrum">Spectrum</option></select>
+      <label class="slide">Zoom <input type="range" id="zoom" min="1" max="200" value="20"></label>
+      <label class="check"><input type="checkbox" id="freeze"> Freeze</label>
+    </div>
+    <label class="slide">Output <meter id="meter" min="-60" max="0" value="-60"></meter><output id="peak">-inf dB</output></label>
+    <p class="hint">Blue: what comes out. Grey: what goes in.</p>
+  </fieldset>
+  <p id="status">Audio not started.</p>
+</main>
+
+<script type="module" src="preview.js"></script>
 </html>

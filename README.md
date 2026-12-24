@@ -1,245 +1,60 @@
-# Klanghafen
+<div align="center">
 
-The core for audio plugins. *Klanghafen* is German for "sound harbour". In code it is `hafen`.
+# ⚓ Klanghafen
 
-Plugin audio code is compiled to WebAssembly, so you can write it in C, C++, Rust, Zig,
-AssemblyScript, Nim, Faust, D or Go. A plugin is a folder with two things:
+### Write the sound once. Get every plugin.
 
-- **plugin.json**: name, ids, audio buses and parameters
-- **the audio code**, which implements one short header: [core/hafen_dsp.h](core/hafen_dsp.h)
+Audio effects and instruments in nine languages, windows in plain HTML, and hot reload.
 
-The window comes for free, and can be replaced by your own HTML page.
+[![build](https://github.com/k1ln/Klanghafen/actions/workflows/build.yml/badge.svg)](https://github.com/k1ln/Klanghafen/actions/workflows/build.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-5cc8ff.svg)](LICENSE.md)
 
-    python3 tools/setup.py        # downloads the compilers into build/tools (about 800 MB)
-    cmake -B build
-    cmake --build build -j12
-    ctest --test-dir build -j12
+<img src="docs/images/editor.png" alt="The Klanghafen editor: the source code of a synth, its window, a keyboard and an oscilloscope" width="920">
 
-You also need CMake, Node.js, and Rust with `rustup target add wasm32-unknown-unknown`.
-Linux takes Faust and the WebView from the distribution
-(`apt install faust libgtk-3-dev libgtkmm-3.0-dev libwebkit2gtk-4.1-dev`). Windows needs 7-Zip for
-the setup script. To build only some languages: `-DHAFEN_LANGUAGES="c;rust"`.
+</div>
 
-Plugins land in `build/plugins/`, as CLAP, VST3, LV2, WebCLAP and (on macOS) Audio Unit, plus a
-standalone app where it can be built (on macOS this needs full Xcode).
+## What it is
 
-## Make your own plugin
+*Klanghafen* is German for "sound harbour". You write **what it sounds like** in C, C++, Rust,
+Zig, AssemblyScript, Nim, Faust, D or Go, and Klanghafen makes it a plugin for your music software.
 
-    ./hafen new my-synth --language zig --type synth      # Windows: python hafen ...
-    ./hafen dev my-synth
-
-`new` puts a copy of a starter into `plugins/my-synth/`, with its own name and ids. The build
-finds every folder there. `--language` is one of `assemblyscript`, `c`, `cpp`, `d`, `faust`, `go`,
-`nim`, `rust` and `zig`; each has the same three starters in `languages/<name>/`:
-
-| `--type` | What you get |
-|---|---|
-| `gain` | the smallest effect: one input, one parameter |
-| `sidechain` | a compressor with a sidechain input |
-| `synth` | an instrument: 8 voices, per-note tuning, pitch bend |
-
-All starters of a type pass the same audio test ([template_test.cpp](core/test/template_test.cpp)).
-
-Faust is a little different: [languages/faust/arch.c](languages/faust/arch.c) makes the plugin from
-the `.dsp`. `[id:N]` in a label is the parameter's id in plugin.json, and an instrument is one voice
-with `freq`, `gain` and `gate`.
-
-D is built as `betterC`: no garbage collector. Go is built by TinyGo, whose collector never frees
-memory, so allocate in package variables or `hafen_prepare`, never while audio runs. A Go package
-in a folder below your plugin is imported as `hafenplugin/<folder>`.
-
-Swift and C# are not supported.
-
-## The examples
-
-| Folder | What it shows |
-|---|---|
-| [examples/compressor](examples/compressor) (Rust) | also lookahead: latency the DAW compensates |
-| [examples/synth](examples/synth) (C++) | also saw waves and per-note volume |
-
-A plugin folder somewhere else is built with `cmake -B build -DHAFEN_PLUGINS=path/to/folder`.
-
-## plugin.json
-
-```json
-{
-  "name": "My Compressor",
-  "id": "com.example.compressor",
-  "file": "MyCompressor",
-  "au_code": "MyC1",
-  "type": "effect",
-  "language": "rust",
-  "source": "src/lib.rs",
-  "inputs": [{ "name": "Input", "channels": 2 }, { "name": "Sidechain", "channels": 2 }],
-  "outputs": [{ "name": "Output", "channels": 2 }],
-  "params": [
-    { "id": 0, "name": "Threshold", "min": -60, "max": 0, "default": -18, "unit": "dB" },
-    { "id": 1, "name": "Key", "labels": ["Input", "Sidechain"] }
-  ]
-}
+```mermaid
+flowchart LR
+    code["🎛️ Your audio code<br/>nine languages"] --> wasm["one .wasm file"]
+    page["🖼️ Your window<br/>plain HTML"] --> hafen(("Klanghafen"))
+    wasm --> hafen
+    hafen --> clap["CLAP"]
+    hafen --> vst["VST3"]
+    hafen --> au["Audio Unit"]
+    hafen --> lv2["LV2"]
+    hafen --> web["WebCLAP<br/>in a web page"]
+    hafen --> aax["AAX<br/>(untested)"]
 ```
 
-- `type`: `effect` or `instrument`.
-- `inputs`, `outputs`: up to 8 buses of 1 to 16 channels. The first one is the main bus.
-- `params`: `id` is what the DSP and saved projects use, so never reuse one. A parameter with
-  `labels` is a choice; `"steps": true` makes a whole number.
-- `midi_in` (instruments have it), `midi_out`, `window` (`[width, height]`): optional.
-- `presets`: optional, see below.
-
-## Presets
-
-Factory presets are part of plugin.json. Values are by parameter name; a choice takes its label,
-and a parameter you leave out gets its default:
-
-```json
-  "presets": [
-    { "name": "Gentle", "values": { "Ratio": 2, "Attack": 20 } },
-    { "name": "Ducking", "values": { "Threshold": -30, "Ratio": 8, "Key": "Sidechain" } }
-  ]
-```
-
-They appear in the plugin window, and in the preset list of VST3 and Audio Unit hosts. Add new ones
-at the end: those hosts remember a preset by its position.
-
-The window also saves the user's own presets, one small text file each:
-
-| System | Folder |
+|  |  |
 |---|---|
-| macOS | `~/Library/Audio/Presets/Klanghafen/<plugin id>/` |
-| Windows | `%APPDATA%\Klanghafen\<plugin id>\` |
-| Linux | `~/.local/share/klanghafen/<plugin id>/` |
+| ⚡ **Save, and hear it** | The new code plays in your DAW and in the browser, without reloading the plugin. |
+| 🔍 **See what you do** | Code, plugin window, oscilloscope, test sounds and keys, in the browser or in VS Code. |
+| 🤖 **Made for AI agents too** | One command builds, plays and reports: errors with file and line, silence, broken numbers. |
+| 🎹 **Real plugins** | Instruments and effects, sidechain, MIDI, surround, presets, sample accurate automation. |
 
-These are listed in the plugin window only, not in the host's preset list. The browser preview
-and WebCLAP cannot save them.
+## Try it
 
-## The plugin window
+    git clone https://github.com/k1ln/Klanghafen && cd Klanghafen
+    python3 tools/setup.py      # the compilers, into build/tools
+    ./hafen edit synth          # opens the editor with the example synth
 
-The window is the plain HTML page in [ui/](ui/), shown by the system's own WebView: WebKit on
-macOS, WebView2 on Windows, WebKitGTK on Linux. No browser engine is shipped. The page talks to
-the plugin through [ui/hafen.js](ui/hafen.js):
+You need Python 3, CMake, a C++ compiler and Node.js. More for some languages and on Linux: see
+the [guide](docs/guide.md).
 
-    const { name, params } = await hafen.info();   // from plugin.json
-    hafen.set(id, value)                           // change a parameter
-    hafen.begin(id); hafen.end(id);                // around a drag: one gesture in the DAW
-    hafen.onChange((id, value) => ...);            // at the start, and when the DAW changes it
-    await hafen.presets();                         // { factory, user, canSave }
-    hafen.loadPreset(name, user); hafen.savePreset(name); hafen.deletePreset(name);
+## Read on
 
-[ui/index.html](ui/index.html) shows a control for every parameter. For your own page, put an
-`index.html` into your plugin's `ui/` folder. The files are built into the plugin. Users on Linux need `libwebkit2gtk-4.1-0`; Windows 10 and 11
-normally have WebView2 already.
+| | |
+|---|---|
+| [Guide](docs/guide.md) | your own plugin, the editor, VS Code, presets, formats, signing |
+| [For AI agents](CLAUDE.md) | how the code is laid out, and the rules |
+| [Status](docs/status.md) | what works, what was tried where, what is missing |
+| [Format limits](docs/formats.md) | what some plugin formats cannot do |
 
-## LV2
-
-Each plugin also becomes a folder `build/plugins/LV2/<file>.lv2/` with the plugin, its window and
-the text files that describe them. To use it, copy the folder to `~/.lv2/` (Linux),
-`~/Library/Audio/Plug-Ins/LV2/` (macOS) or `%APPDATA%\LV2\` (Windows).
-
-[core/lv2/](core/lv2) puts LV2 around the CLAP plugin, so audio and events run through the same
-code. Factory presets appear in the host's preset list. `-DHAFEN_LV2=OFF` builds without it.
-
-## AAX (Pro Tools)
-
-AAX is not built unless you ask for it:
-
-    cmake -B build -DHAFEN_AAX=ON
-    cmake --build build -j12
-
-The plugins land in `build/plugins/` (`build/plugins/AAX/` on Windows), for macOS and Windows.
-
-- **License.** The build then downloads Avid's AAX SDK, which is GPL v3 or
-  [Avid's own license](https://developer.avid.com/aax). Plugins you give away as AAX must follow
-  one of the two: publish them under the GPL, or agree to Avid's. The rest of Klanghafen stays MIT.
-  `-DAAX_SDK_ROOT=<folder>` uses a copy you got from Avid.
-- **Pro Tools loads signed plugins only.** Signing needs PACE's tools and an iLok, which you get
-  through Avid. Unsigned builds run in the developer version of Pro Tools.
-- **Signing**, on a Mac, once you have PACE's `wraptool`:
-
-      export PACE_ACCOUNT=... PACE_WCGUID=...    # from PACE; keep them out of git
-      ./hafen sign my-synth --aax                # PACE_PASSWORD too, if wraptool wants it
-
-  This has not run with the real `wraptool`, only with a stand-in.
-- **Not tested.** It compiles, and nobody has loaded it into Pro Tools yet.
-- **No sidechain yet:** a second input or output is silent in AAX.
-- Only plugins with a mono or stereo main bus and one output bus get an AAX.
-
-## WebCLAP
-
-Every plugin is also built as a [WebCLAP](https://github.com/WebCLAP), a CLAP that is itself
-WebAssembly and runs in a web page: `build/plugins/WCLAP/<file>.wclap/` and the same as
-`<file>.wclap.tar.gz`. It has the same window, shown by the host.
-
-To try one, open it in the WebCLAP project's
-[browser-test-host](https://github.com/WebCLAP/browser-test-host) with `?module=<address of the
-.tar.gz>`. Another server than the page's own has to allow it (CORS).
-
-A WebCLAP cannot run Wasmtime, so [tools/wclap.py](tools/wclap.py) turns your `.wasm` into C with
-`wasm2c` and compiles it in with the plugin code. Two differences from the native formats:
-
-- A crash in the DSP stops the whole WebCLAP, not only its sound. The web page is not affected.
-- WebAssembly cannot switch off denormals, so very quiet tails can cost more CPU.
-
-`-DHAFEN_WCLAP=OFF` builds without it.
-
-## Develop with hot reload
-
-    ./hafen dev compressor        # Windows: python hafen dev compressor
-
-Takes a plugin folder, the name of one in `plugins/` or `examples/`, or a starter such as `rust` or
-`rust/synth`. It builds a development
-plugin, links it into your CLAP folder (a copy on Windows) and watches the folder. Save a file and the plugin in your DAW runs the new code, without being
-reloaded. Changes in `ui/` reload the plugin window. http://127.0.0.1:8321 is a browser preview
-with the same page and `.wasm`, a sidechain signal and a keyboard. It is not a WebCLAP host:
-`hafen dev` does not rebuild the WebCLAP.
-
-- A build error leaves the previous version playing. A crash in the DSP gives silence until the
-  next good build.
-- Each reload starts the DSP afresh: filter and reverb state is lost, and you may hear a click.
-- Parameter values are kept.
-- A change to plugin.json rebuilds the whole plugin: add it to your DAW project again.
-- Development plugins live in `build-dev/`. Never ship them: they load whatever is in
-  `build-dev/live/`.
-
-## Sign for macOS
-
-    ./hafen sign my-synth --profile <keychain profile>
-
-Builds the plugin for release, signs it with your Developer ID, has Apple notarize it and writes
-`build-release/dist/<file>-<version>-macos.zip` with the CLAP, VST3, Audio Unit and LV2. Several
-plugins may be named at once. Once per Mac, store the notarizing login in your keychain:
-
-    xcrun notarytool store-credentials hafen --apple-id <you> --team-id <team> --password <app password>
-
-With the profile name `hafen` you can leave `--profile` out. `--no-notarize` only signs.
-
-The plugins run on macOS 11 or newer, on Apple silicon only. Standalone apps are not signed yet.
-
-## Status
-
-- [x] Gain, sidechain compressor and synth in all nine languages, each type passing one test
-- [x] `hafen new` and `hafen dev`
-- [x] CLAP, VST3, AUv2: validators pass on macOS
-- [x] Sidechain, several buses, surround, MIDI, note expression, sample accurate automation,
-      latency, tail, offline rendering (tested with a small CLAP host)
-- [x] Sidechain compressor and synth render correctly in REAPER on macOS, as CLAP and VST3
-- [ ] Windows and Linux: built and tested by GitHub Actions, not yet tried in a DAW
-- [x] Hot reload in the DAW and a browser preview (tried in REAPER and Chrome on macOS)
-- [x] Plugin window in plain HTML (tried in REAPER on macOS)
-- [x] WebCLAP (tried in the WebCLAP browser host in Chrome on macOS)
-- [x] LV2 (tested with a small LV2 host; compressor and its window tried in REAPER on macOS)
-- [x] macOS signing and notarizing (synth and compressor accepted by Apple; the signed copies
-      render in REAPER and pass `auval`)
-- [ ] AAX: builds, not yet tried in Pro Tools; no sidechain
-- [ ] Windows signing, AAX signing, AUv3
-- [x] Factory and user presets (tried in REAPER on macOS; Audio Unit presets with a test host)
-- [x] MIT license
-
-## Known limits
-
-- What each plugin format cannot do: [docs/formats.md](docs/formats.md).
-- Faust smoothers such as `si.smoo` fade in from zero after a restart.
-- iOS (AUv3) forbids generating code at run time, so it will need another way to run the wasm.
-
-## License
-
-MIT, see [LICENSE.md](LICENSE.md). The SDKs and runtimes the build downloads keep their own licenses.
+Young project: it is built and tested on macOS, Windows and Linux, and has been tried in a DAW
+(REAPER) on macOS only.
