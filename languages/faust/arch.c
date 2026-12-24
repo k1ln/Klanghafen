@@ -4,6 +4,7 @@
 // What a .dsp may use:
 //   [id:N] in a label     the parameter's id in plugin.json (without it: the order of appearance)
 //   [tail:ms] in a label  this parameter, in milliseconds, is how long sound goes on
+//   declare tail "6";     or: it goes on for this many seconds
 //   freq, gain, gate      in an instrument: the pitch, velocity and key of one voice
 #include <math.h>
 #include <stdlib.h>
@@ -47,6 +48,13 @@ static Voice* building;
 static int next_id, declared_id;
 static FAUSTFLOAT* declared_zone;
 static FAUSTFLOAT* tail_zone;
+static float tail_seconds; // declare tail "...";
+
+static void global(void* u, const char* key, const char* value)
+{
+    if (!strcmp(key, "tail"))
+        tail_seconds = strtof(value, NULL);
+}
 
 static void declare(void* u, FAUSTFLOAT* zone, const char* key, const char* value)
 {
@@ -120,6 +128,8 @@ void hafen_prepare(float sample_rate)
         building->active = 0;
     }
     memset(bend, 0, sizeof bend);
+    MetaGlue meta = { .declare = global };
+    metadatamydsp(&meta);
 }
 
 float* hafen_input(int bus, int channel) { return input[flat(in_buses, bus, channel)]; }
@@ -140,6 +150,14 @@ void hafen_reset(void)
         instanceClearmydsp(&voices[v].dsp);
         voices[v].active = 0;
     }
+}
+
+int hafen_tail(void)
+{
+    float seconds = tail_zone ? *tail_zone * 0.001f : 0;
+    if (tail_seconds > seconds)
+        seconds = tail_seconds;
+    return seconds > 0 ? (int) (seconds * rate) + 1 : 0;
 }
 
 #if HAFEN_VOICES == 1
@@ -206,8 +224,6 @@ void hafen_midi(int status, int data1, int data2)
         if (voices[v].active && voices[v].channel == channel)
             set_pitch(&voices[v]);
 }
-
-int hafen_tail(void) { return tail_zone ? (int) (*tail_zone * 0.001f * rate) + 1 : 0; }
 
 void hafen_process(int frames)
 {

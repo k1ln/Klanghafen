@@ -182,6 +182,8 @@ async function newPlugin() {
     if (!language) return;
     const type = await vscode.window.showQuickPick([
         { label: 'synth', description: 'plays notes' },
+        { label: 'pluck', description: 'plucked strings and reverb, from the library' },
+        { label: 'effects', description: 'drive, filter, echo and reverb, from the library' },
         { label: 'gain', description: 'the smallest effect' },
         { label: 'sidechain', description: 'a compressor with a second input' },
     ], { placeHolder: 'Start from' });

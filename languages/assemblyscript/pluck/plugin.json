@@ -1,0 +1,15 @@
+{
+  "name": "Hafen Pluck assemblyscript",
+  "id": "org.klanghafen.pluck.assemblyscript",
+  "file": "HafenPluck_assemblyscript",
+  "au_code": "PlAs",
+  "type": "instrument",
+  "language": "assemblyscript",
+  "source": "pluck.ts",
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [
+    { "id": 0, "name": "Reverb", "min": 0, "max": 100, "default": 30, "unit": "%" },
+    { "id": 1, "name": "Room", "min": 0, "max": 100, "default": 70, "unit": "%" },
+    { "id": 2, "name": "Level", "min": -36, "max": 6, "default": -6, "unit": "dB" }
+  ]
+}

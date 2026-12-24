@@ -136,10 +136,12 @@ def sources(folder, language):
     files = [ROOT / "core" / "hafen_dsp.h"]
     if language == "faust":
         files.append(ROOT / "languages" / "faust" / "arch.c")
-    for at, folders, names in os.walk(folder):
-        folders[:] = [f for f in folders if f not in ("target", "ui") and not f.startswith(".")]
-        files += [Path(at) / n for n in names
-                  if not n.startswith(".") and not n.endswith("~") and n != "Cargo.lock"]
+    library = [ROOT / "lib" / language] + ([ROOT / "lib" / "c"] if language == "cpp" else [])
+    for top in (folder, *library):
+        for at, folders, names in os.walk(top):
+            folders[:] = [f for f in folders if f not in ("target", "ui") and not f.startswith(".")]
+            files += [Path(at) / n for n in names
+                      if not n.startswith(".") and not n.endswith("~") and n != "Cargo.lock"]
     times = {}
     for file in files:
         try:
@@ -207,8 +209,9 @@ def new(options):
     path.write_text(text, encoding="utf-8")
     cargo = folder / "Cargo.toml"
     if cargo.is_file():  # the package; the library stays "plugin"
-        cargo.write_text(re.sub(r'^name = ".*?"', f'name = "{slug}"', cargo.read_text(encoding="utf-8"),
-                                count=1, flags=re.M), encoding="utf-8")
+        text = re.sub(r'^name = ".*?"', f'name = "{slug}"', cargo.read_text(encoding="utf-8"), count=1, flags=re.M)
+        # plugins/<name> is one folder less deep than languages/rust/<type>.
+        cargo.write_text(text.replace('"../../../lib/rust"', '"../../lib/rust"'), encoding="utf-8")
     manifest.load(folder)
 
     say(f"created {folder.relative_to(ROOT).as_posix()}/")
@@ -516,7 +519,7 @@ def main():
     command.add_argument("name", help="for example my-synth")
     command.add_argument("--language", "-l", required=True,
                          choices=sorted(p.parent.name for p in ROOT.glob("languages/*/language.cmake")))
-    command.add_argument("--type", "-t", default="gain", choices=["gain", "sidechain", "synth"],
+    command.add_argument("--type", "-t", default="gain", choices=["gain", "sidechain", "synth", "pluck", "effects"],
                          help="what to start from (default gain)")
     command.add_argument("--id", help="plugin id, for example com.yourname.mysynth")
     command.set_defaults(run=new)

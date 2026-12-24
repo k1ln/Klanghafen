@@ -1,7 +1,8 @@
 # Builds the plugins: every folder with a plugin.json. Its "language" names the
 # languages/<name>/language.cmake that compiles it to .wasm.
 #   languages/*/gain, examples/*, plugins/*   built into plugins
-#   languages/*/sidechain and synth           starters for "hafen new": only compiled and tested
+#   languages/*/sidechain, synth, pluck,      starters for "hafen new": only compiled and tested
+#   effects
 set(exe ${CMAKE_EXECUTABLE_SUFFIX})
 set(HAFEN_ZIG ${HAFEN_TOOLS}/zig/zig${exe})
 # Small wasm stack: the default (16 MB) would be allocated by every plugin instance.
@@ -62,7 +63,10 @@ function(hafen_dsp name)
     add_dependencies(bench bench_${name})
 endfunction()
 
-# The same audio test for every language's starters.
+find_program(HAFEN_NODE node)
+
+# The same audio test for every language's sidechain compressor and synth. The starters made
+# from the library (pluck, effects) are played by what "hafen check" uses.
 add_executable(template_test ${HAFEN_ROOT}/core/test/template_test.cpp)
 target_link_libraries(template_test PRIVATE hafen_host)
 
@@ -94,9 +98,14 @@ function(hafen_plugin_folder dir starter)
     include(${HAFEN_ROOT}/languages/${PLUGIN_LANGUAGE}/language.cmake)
 
     if(starter)
-        get_filename_component(kind ${dir} NAME) # sidechain or synth
-        add_dependencies(template_test wasm_${PLUGIN_FILE})
-        add_test(NAME ${kind}_${PLUGIN_LANGUAGE} COMMAND template_test ${DSP_WASM} ${kind})
+        get_filename_component(kind ${dir} NAME) # sidechain, synth, pluck or effects
+        if(kind STREQUAL "sidechain" OR kind STREQUAL "synth")
+            add_dependencies(template_test wasm_${PLUGIN_FILE})
+            add_test(NAME ${kind}_${PLUGIN_LANGUAGE} COMMAND template_test ${DSP_WASM} ${kind})
+        elseif(HAFEN_NODE)
+            add_test(NAME ${kind}_${PLUGIN_LANGUAGE}
+                COMMAND ${HAFEN_NODE} ${HAFEN_ROOT}/tools/check.mjs ${DSP_WASM} --plugin ${gen}/manifest.json)
+        endif()
         return()
     endif()
     hafen_add_plugin(${PLUGIN_FILE} WASM ${DSP_WASM} WASM_TARGET wasm_${PLUGIN_FILE}
@@ -123,7 +132,7 @@ set(_folders ${HAFEN_PLUGINS})
 set(_starters "")
 if(NOT _folders)
     hafen_find_plugins(_folders languages/*/gain examples/* plugins/* core/test/probe)
-    hafen_find_plugins(_starters languages/*/sidechain languages/*/synth)
+    hafen_find_plugins(_starters languages/*/sidechain languages/*/synth languages/*/pluck languages/*/effects)
 endif()
 foreach(_folder IN LISTS _folders)
     get_filename_component(_folder ${_folder} ABSOLUTE BASE_DIR ${HAFEN_ROOT})
@@ -132,6 +141,29 @@ endforeach()
 foreach(_folder IN LISTS _starters)
     hafen_plugin_folder(${_folder} TRUE)
 endforeach()
+
+# The library in lib/: a module per language plays every block, and each one is compared with C's.
+if(NOT HAFEN_PLUGINS AND HAFEN_NODE)
+    foreach(_case "c:kit.c" "cpp:kit.cpp" "rust:src/lib.rs" "zig:kit.zig" "nim:kit.nim" "d:kit.d" "go:kit.go"
+                  "assemblyscript:kit.ts")
+        string(REPLACE ":" ";" _case ${_case})
+        list(GET _case 0 _language)
+        list(GET _case 1 PLUGIN_SOURCE)
+        if(NOT _language STREQUAL "c" AND NOT _language IN_LIST HAFEN_LANGUAGES) # C is the reference
+            continue()
+        endif()
+        set(PLUGIN_DIR ${HAFEN_ROOT}/core/test/library/${_language})
+        set(PLUGIN_FILE Library_${_language})
+        set(DSP_WASM ${CMAKE_BINARY_DIR}/dsp/${PLUGIN_FILE}.wasm)
+        file(GLOB_RECURSE PLUGIN_FILES CONFIGURE_DEPENDS ${PLUGIN_DIR}/*)
+        set(DSP_TEST FALSE)
+        include(${HAFEN_ROOT}/languages/${_language}/language.cmake)
+        if(NOT _language STREQUAL "c")
+            add_test(NAME library_${_language} COMMAND ${HAFEN_NODE} ${HAFEN_ROOT}/core/test/library_test.mjs
+                ${CMAKE_BINARY_DIR}/dsp/Library_c.wasm ${DSP_WASM})
+        endif()
+    endforeach()
+endif()
 
 # Test-only modules: a heavier CPU kernel, the C gain with SIMD on, and a broken one.
 set(_test ${HAFEN_ROOT}/core/test)

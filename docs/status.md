@@ -21,7 +21,8 @@
 - [x] Editor in the browser and VS Code extension (tried in Chrome and VS Code on macOS; the
       microphone only with a stand-in, a MIDI keyboard not at all)
 - [x] `hafen check`: errors with file and line in all nine languages
-- [ ] A library of oscillators, filters and effects for all languages
+- [x] A sound library (oscillators, filters, effects, reverbs, instruments) for eight languages,
+      each matching the C version; Faust uses its own. Checked by measurements, not by ear
 - [ ] A drag-and-drop window designer
 - [x] MIT license
 

@@ -37,6 +37,7 @@ flowchart LR
 | 🔍 **See what you do** | Code, plugin window, oscilloscope, test sounds and keys, in the browser or in VS Code. |
 | 🤖 **Made for AI agents too** | One command builds, plays and reports: errors with file and line, silence, broken numbers. |
 | 🎹 **Real plugins** | Instruments and effects, sidechain, MIDI, surround, presets, sample accurate automation. |
+| 🧱 **Ready blocks** | Oscillators, filters, echo, reverbs, strings: the same in every language. |
 
 ## Try it
 
@@ -52,6 +53,7 @@ the [guide](docs/guide.md).
 | | |
 |---|---|
 | [Guide](docs/guide.md) | your own plugin, the editor, VS Code, presets, formats, signing |
+| [Sound library](docs/library.md) | the ready blocks, and how to chain them in your language |
 | [For AI agents](CLAUDE.md) | how the code is laid out, and the rules |
 | [Status](docs/status.md) | what works, what was tried where, what is missing |
 | [Format limits](docs/formats.md) | what some plugin formats cannot do |

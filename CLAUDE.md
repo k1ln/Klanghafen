@@ -39,7 +39,8 @@ Do not run `hafen dev` or `edit` to test: they run until stopped.
 | core/hafen_dsp.h | **The DSP contract.** Read this first. |
 | plugins/NAME/ | Your plugins: plugin.json, audio code, optionally ui/ (made by `hafen new`) |
 | examples/NAME/ | Bigger ones: compressor (Rust, sidechain and lookahead), synth (C++) |
-| languages/NAME/ | language.cmake (how the language is built) and the starters gain/, sidechain/, synth/ |
+| languages/NAME/ | language.cmake (how the language is built) and the starters gain/, sidechain/, synth/, pluck/, effects/ |
+| lib/ | The sound library, one copy per language (not Faust). docs/library.md lists the blocks: use them before writing your own |
 | tools/manifest.py | Reads plugin.json; writes the C++ header and the CMake values |
 | core/host/ | clap_plugin.cpp (lifecycle, parameters, state), process.cpp (events, audio), ports.cpp (buses) |
 | core/host/engine*.cpp | Runs the module: Wasmtime, compiled in (WebCLAP), and native code for tests |
@@ -66,16 +67,18 @@ Do not run `hafen dev` or `edit` to test: they run until stopped.
 
 ## Add a plugin
 
-`./hafen new NAME --language L --type gain|sidechain|synth`, then edit plugins/NAME/. The build
+`./hafen new NAME --language L --type gain|sidechain|synth|pluck|effects`, then edit plugins/NAME/. The build
 finds it; nothing else is registered anywhere.
 
 ## Add a language
 
 1. Create languages/NAME/language.cmake with one `hafen_dsp(${PLUGIN_FILE} COMMAND ...)` that
    writes `${DSP_WASM}` from `${PLUGIN_DIR}`.
-2. Write the starters gain/, sidechain/ and synth/, each with a plugin.json like the other
-   languages'. The tests expect the same buses, parameters and behaviour.
-3. Add NAME to HAFEN_LANGUAGES in CMakeLists.txt.
+2. Write the starters gain/, sidechain/, synth/, pluck/ and effects/, each with a plugin.json like the
+   other languages'. The tests expect the same buses, parameters and behaviour.
+3. Write the library in lib/NAME and its test module in core/test/library/NAME, and add that to the
+   list in cmake/Dsp.cmake.
+4. Add NAME to HAFEN_LANGUAGES in CMakeLists.txt.
 
 ## Rules
 
@@ -91,6 +94,8 @@ finds it; nothing else is registered anywhere.
 - Keep the VST3 SDK at the version clap-wrapper is written against.
 - Downloads are pinned by version and SHA-256 in tools/setup.py.
 - Work on main.
+- The library sounds the same in every language (core/test/library_test.mjs compares each with C's).
+  Change a block in all of them or none.
 - The UI is HTML, CSS and JavaScript only. It must also work in the browser preview, so it talks
   to the plugin through window.hafen and nothing else.
 - A push builds Linux and Windows on GitHub. `gh workflow run build.yml` also builds macOS.

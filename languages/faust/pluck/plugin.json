@@ -1,0 +1,15 @@
+{
+  "name": "Hafen Pluck faust",
+  "id": "org.klanghafen.pluck.faust",
+  "file": "HafenPluck_faust",
+  "au_code": "PlFs",
+  "type": "instrument",
+  "language": "faust",
+  "source": "pluck.dsp",
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [
+    { "id": 0, "name": "Reverb", "min": 0, "max": 100, "default": 30, "unit": "%" },
+    { "id": 1, "name": "Room", "min": 0, "max": 100, "default": 70, "unit": "%" },
+    { "id": 2, "name": "Level", "min": -36, "max": 6, "default": -6, "unit": "dB" }
+  ]
+}

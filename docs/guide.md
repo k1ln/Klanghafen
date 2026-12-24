@@ -31,15 +31,22 @@ standalone app where it can be built (on macOS this needs full Xcode).
 
 `new` puts a copy of a starter into `plugins/my-synth/`, with its own name and ids. The build
 finds every folder there. `--language` is one of `assemblyscript`, `c`, `cpp`, `d`, `faust`, `go`,
-`nim`, `rust` and `zig`; each has the same three starters in `languages/<name>/`:
+`nim`, `rust` and `zig`; each has the same five starters in `languages/<name>/`:
 
 | `--type` | What you get |
 |---|---|
 | `gain` | the smallest effect: one input, one parameter |
 | `sidechain` | a compressor with a sidechain input |
 | `synth` | an instrument: 8 voices, per-note tuning, pitch bend |
+| `pluck` | an instrument: plucked strings and a reverb, made of blocks from the library |
+| `effects` | drive, filter, echo and reverb in a row, made of blocks from the library |
 
-All starters of a type pass the same audio test ([template_test.cpp](../core/test/template_test.cpp)).
+`ctest` plays every starter in every language; sidechain and synth pass the same test
+([template_test.cpp](../core/test/template_test.cpp)).
+
+**You need not write the filters yourself.** Every language has the same
+[sound library](library.md): oscillators, envelopes, filters, delays, effects, reverbs and a few
+instruments.
 
 Faust is a little different: [languages/faust/arch.c](../languages/faust/arch.c) makes the plugin from
 the `.dsp`. `[id:N]` in a label is the parameter's id in plugin.json, and an instrument is one voice

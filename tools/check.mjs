@@ -1,13 +1,14 @@
 // Runs a plugin's .wasm without a DAW and says what comes out: "hafen check" uses it, so that a
 // person or an AI can tell whether audio code works without listening.
 //
-//   node tools/check.mjs <plugin.wasm> [--wav out.wav]      plugin.json (normalised) on stdin
+//   node tools/check.mjs <plugin.wasm> [--wav out.wav]      plugin.json (normalised) on stdin\n//   node tools/check.mjs <plugin.wasm> --plugin file.json   the same for ctest: exit code 1 if not ok
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const RATE = 48000, BLOCK = 512;
 const [wasmFile, ...rest] = process.argv.slice(2);
-const wavFile = rest[0] === '--wav' ? rest[1] : null;
-const plugin = JSON.parse(readFileSync(0, 'utf8'));
+const option = name => rest.includes(name) ? rest[rest.indexOf(name) + 1] : null;
+const wavFile = option('--wav'), pluginFile = option('--plugin');
+const plugin = JSON.parse(readFileSync(pluginFile ?? 0, 'utf8'));
 const instrument = plugin.type === 'instrument';
 const errors = [], warnings = [], notes = [];
 const module = new WebAssembly.Module(readFileSync(wasmFile));
@@ -133,3 +134,4 @@ try {
 }
 
 console.log(JSON.stringify({ ok: !errors.length, errors, warnings, notes, sound }));
+if (pluginFile && errors.length) process.exitCode = 1;

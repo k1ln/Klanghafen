@@ -1,6 +1,6 @@
-# cmake -DTOOLS= -DSOURCE=<plugin folder> -DEXTRA=<libm.go> -DBUILD= -DNAME= -DOUT= -P BuildGo.cmake
+# cmake -DTOOLS= -DSOURCE=<plugin folder> -DEXTRA=<libm.go> -DLIB=<lib/go> -DBUILD= -DNAME= -DOUT= -P BuildGo.cmake
 # TinyGo builds a package, so one is put together in the build folder: the plugin's files and
-# libm.go. Its module is "hafenplugin", unless the plugin brings its own go.mod.
+# libm.go, and Klanghafen's library as the sub-package "hafen". Its module is "hafenplugin", unless the plugin brings its own go.mod.
 cmake_minimum_required(VERSION 3.25) # a -P script starts with no policies
 if(CMAKE_HOST_WIN32)
     set(exe .exe)
@@ -13,6 +13,9 @@ foreach(source IN LISTS sources)
     configure_file(${SOURCE}/${source} ${package}/${source} COPYONLY)
 endforeach()
 configure_file(${EXTRA} ${package}/hafen_libm.go COPYONLY)
+if(NOT EXISTS ${SOURCE}/hafen) # a plugin's own folder of that name wins
+    configure_file(${LIB}/hafen.go ${package}/hafen/hafen.go COPYONLY)
+endif()
 if(NOT EXISTS ${package}/go.mod)
     file(WRITE ${package}/go.mod "module hafenplugin\n\ngo 1.26\n")
 endif()

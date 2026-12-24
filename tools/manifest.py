@@ -204,3 +204,4 @@ if __name__ == "__main__":
     manifest = load(Path(folder))
     write(header_file, header(manifest))
     write(cmake_file, cmake(manifest))
+    write(Path(header_file).with_name("manifest.json"), json.dumps(manifest))  # for the tests

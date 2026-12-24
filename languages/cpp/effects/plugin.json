@@ -1,0 +1,17 @@
+{
+  "name": "Hafen Effects cpp",
+  "id": "org.klanghafen.effects.cpp",
+  "file": "HafenEffects_cpp",
+  "au_code": "FxCp",
+  "type": "effect",
+  "language": "cpp",
+  "source": "effects.cpp",
+  "inputs": [{ "name": "Input", "channels": 2 }],
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "params": [
+    { "id": 0, "name": "Drive", "min": 0, "max": 100, "default": 20, "unit": "%" },
+    { "id": 1, "name": "Cutoff", "min": 200, "max": 16000, "default": 6000, "unit": "Hz" },
+    { "id": 2, "name": "Echo", "min": 0, "max": 100, "default": 25, "unit": "%" },
+    { "id": 3, "name": "Reverb", "min": 0, "max": 100, "default": 25, "unit": "%" }
+  ]
+}
