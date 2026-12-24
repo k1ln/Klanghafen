@@ -190,6 +190,20 @@ const param = plugin.params[0];
 check(post(`2 set ${param.id} ${param.max}`) === 1 && plugin.value(param.id) === param.max, 'page sets a parameter');
 check(post('nonsense') === 0, 'refuses a broken message');
 
+// Factory presets: the page's list, and loading one. A WebCLAP has no files to save its own in.
+post('4 presets 0 0 ');
+const presets = JSON.parse(sent.at(-1).slice(2));
+check(presets.canSave === false && presets.user.length === 0, 'offers no saving');
+if (presets.factory.length) {
+    const before = plugin.params.map(p => plugin.value(p.id));
+    post(`5 preset-load 0 0 ${presets.factory.at(-1)}`);
+    check(JSON.parse(sent.at(-1).slice(2)).ok && plugin.params.some((p, i) => plugin.value(p.id) !== before[i]),
+        `loads the preset "${presets.factory.at(-1)}"`);
+    post(`6 preset-load 0 0 no such preset`);
+    check(!JSON.parse(sent.at(-1).slice(2)).ok, 'refuses an unknown preset');
+    for (const [i, p] of plugin.params.entries()) post(`7 set ${p.id} ${before[i]}`);
+}
+
 // --- state
 const saved = [];
 const out = struct(0, hostFunction('iiI:I', (_, at, length) => (saved.push(...bytesAt(at, Number(length))), length)));

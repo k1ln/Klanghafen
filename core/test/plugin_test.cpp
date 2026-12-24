@@ -275,6 +275,53 @@ void compressor(const clap_plugin_factory_t* factory)
     check(out.audio[0][250] == 0.01f && out.audio[0][10] == 0.0f, "the audio really is that late");
 }
 
+// The factory presets of plugin.json, the way a DAW finds and loads them.
+void presets(const clap_plugin_entry_t* entry, const clap_plugin_factory_t* factory)
+{
+    struct Found { std::vector<std::string> names, keys; } found;
+    const auto* discovery = static_cast<const clap_preset_discovery_factory_t*>(
+        entry->get_factory(CLAP_PRESET_DISCOVERY_FACTORY_ID));
+    check(discovery && discovery->count(discovery) == 1, "offers preset discovery");
+    if (!discovery)
+        return;
+    const clap_preset_discovery_indexer_t indexer {
+        CLAP_VERSION, "plugin_test", "", "", "1", nullptr,
+        [](const clap_preset_discovery_indexer_t*, const clap_preset_discovery_filetype_t*) { return true; },
+        [](const clap_preset_discovery_indexer_t*, const clap_preset_discovery_location_t*) { return true; },
+        [](const clap_preset_discovery_indexer_t*, const clap_preset_discovery_soundpack_t*) { return true; },
+        [](const clap_preset_discovery_indexer_t*, const char*) -> const void* { return nullptr; } };
+    const auto* provider = discovery->create(discovery, &indexer, discovery->get_descriptor(discovery, 0)->id);
+    check(provider && provider->init(provider), "with a provider");
+
+    clap_preset_discovery_metadata_receiver_t receiver {};
+    receiver.receiver_data = &found;
+    receiver.begin_preset = [](const clap_preset_discovery_metadata_receiver_t* r, const char* name, const char* key) {
+        static_cast<Found*>(r->receiver_data)->names.emplace_back(name);
+        static_cast<Found*>(r->receiver_data)->keys.emplace_back(key);
+        return true;
+    };
+    receiver.add_plugin_id = [](const clap_preset_discovery_metadata_receiver_t*, const clap_universal_plugin_id_t*) {};
+    receiver.set_flags = [](const clap_preset_discovery_metadata_receiver_t*, uint32_t) {};
+    provider->get_metadata(provider, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, &receiver);
+    provider->destroy(provider);
+    check(found.names == std::vector<std::string> { "Gentle", "Punchy", "Ducking" }, "that lists them in order");
+    if (found.keys.size() != 3)
+        return;
+
+    Plugin p(factory);
+    const auto* load = p.extension<clap_plugin_preset_load_t>(CLAP_EXT_PRESET_LOAD);
+    const auto use = [&](std::size_t i) {
+        return load->from_location(p.plugin, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, found.keys[i].c_str());
+    };
+    check(load && use(2) && near(p.value(0), -30, 1e-4) && near(p.value(1), 8, 1e-4) && near(p.value(6), 1, 0),
+          "loads one");
+    check(use(0) && near(p.value(0), -18, 1e-4) && near(p.value(6), 0, 0),
+          "what a preset leaves out goes back to its default");
+    check(!load->from_location(p.plugin, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, "9999")
+              && near(p.value(1), 2, 1e-4),
+          "an unknown one changes nothing");
+}
+
 void synth(const clap_plugin_factory_t* factory)
 {
     Plugin p(factory);
@@ -357,7 +404,7 @@ int main(int argc, char** argv)
     const auto* factory = static_cast<const clap_plugin_factory_t*>(entry->get_factory(CLAP_PLUGIN_FACTORY_ID));
     const std::string scenario = argv[2];
     if (scenario == "gain") gain(factory);
-    else if (scenario == "compressor") compressor(factory);
+    else if (scenario == "compressor") { compressor(factory); presets(entry, factory); }
     else if (scenario == "synth") synth(factory);
     else if (scenario == "probe") probe(factory);
     else return 2;

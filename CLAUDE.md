@@ -35,6 +35,7 @@ Audio Units are validated with `auval` after copying the .component into
 | core/ui/ | The WebView per system (editor_linux.cpp runs it in a helper process), and the page files |
 | core/host/gui.cpp, params.h | The CLAP window extension; parameters shared by host, audio and UI |
 | core/host/webview.cpp | The window of a WebCLAP: the host shows the page |
+| core/host/presets.cpp, user_presets.cpp | Factory presets (plugin.json) and the ones saved from the window |
 | tools/wclap.py | Builds a WebCLAP: wasm2c on the .wasm, then core/host compiled to wasm with zig |
 | core/host/reload.h | Hot reload, only in `HAFEN_DEV=ON` builds (build-dev/) |
 | hafen | The developer command (`new`, `dev`, `sign`): build, watch, preview server, release |
@@ -43,7 +44,7 @@ Audio Units are validated with `auval` after copying the .component into
 | docs/formats.md | What VST3 and Audio Unit cannot do here |
 | cmake/Dsp.cmake | Every folder with a plugin.json: build the .wasm and the plugin |
 | cmake/Plugin.cmake | hafen_add_plugin(): one .wasm into every format |
-| cmake/Sdks.cmake | Pinned CLAP, VST3, AudioUnit SDKs and clap-wrapper |
+| cmake/Sdks.cmake | Pinned CLAP, VST3, AudioUnit SDKs and clap-wrapper, with three one-line fixes to it |
 
 ## Add a plugin
 

@@ -5,9 +5,12 @@
 //   hafen.set(id, value)            change the parameter with this id
 //   hafen.begin(id), hafen.end(id)  around a drag, so the DAW records one gesture
 //   hafen.onChange((id, value) => ...)  called at the start and when the DAW changes a value
+//   await hafen.presets()   { factory: [names], user: [names], canSave }
+//   await hafen.loadPreset(name, user), hafen.savePreset(name), hafen.deletePreset(name)
+//                           user presets; each answers like presets(), plus ok
 (() => {
     // The browser preview and WebCLAP hosts show the UI in a frame and pass bytes back and forth:
-    // "<call> <op> <id> <value>" out, "<call> <JSON result>" back.
+    // "<call> <op> <id> <value> <text>" out, "<call> <JSON result>" back.
     const framed = window.parent !== window;
     const waiting = new Map();
     let calls = 0;
@@ -27,14 +30,14 @@
         else setTimeout(check, 10);
     })());
 
-    async function call(op, param = 0, value = 0) {
+    async function call(op, param = 0, value = 0, text = '') {
         await ready;
-        if (!framed) return window.hafenCall(op, param, value);
+        if (!framed) return window.hafenCall(op, param, value, text);
         return new Promise(resolve => {
             const id = ++calls;
             waiting.set(id, resolve);
             // Any origin: the host's page need not share ours, and nothing here is secret.
-            window.parent.postMessage(new TextEncoder().encode(`${id} ${op} ${param} ${value}`).buffer, '*');
+            window.parent.postMessage(new TextEncoder().encode(`${id} ${op} ${param} ${value} ${text}`).buffer, '*');
         });
     }
 
@@ -68,6 +71,10 @@
         begin(id) { held.add(id); call('begin', id); },
         set(id, value) { shown.set(id, value); call('set', id, value); },
         end(id) { held.delete(id); call('end', id); },
+        presets: () => call('presets'),
+        loadPreset: (name, user = false) => call('preset-load', user ? 1 : 0, 0, name),
+        savePreset: name => call('preset-save', 1, 0, name),
+        deletePreset: name => call('preset-delete', 1, 0, name),
     };
     poll();
 })();

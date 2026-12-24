@@ -16,7 +16,7 @@ namespace {
 
 const char* const testPage = R"(<!DOCTYPE html><meta charset="utf-8"><script src="hafen.js"></script><script>
   hafen.onChange((id, value) => {
-    if (id === 7 && value === -20) { hafen.begin(7); hafen.set(7, -21.5); hafen.end(7); }
+    if (id === 7 && value === -20) { hafen.begin(7); hafen.set(7, -21.5); hafen.end(7); hafen.savePreset('Wärm  2'); }
   });
 </script>)";
 
@@ -75,12 +75,16 @@ int main()
             return hafen::ui::File { testPage, "text/html" };
         return hafen::ui::file(path);
     };
-    test.call = [&](const std::string& op, int id, double value) {
+    std::atomic<bool> named { false }; // text arrives as it was sent
+    test.call = [&](const std::string& op, int id, double value, const std::string& text) {
         if (op == "params")
             return std::string(testInfo);
+        if (op == "preset-save")
+            named = text == "W\xc3\xa4rm  2";
         if (id == 7 && op == "begin" && steps == 0) steps = 1;
         if (id == 7 && op == "set" && value == -21.5 && steps == 1) steps = 2;
-        if (id == 7 && op == "end" && steps == 2) done = true;
+        if (id == 7 && op == "end" && steps == 2) steps = 3;
+        if (steps == 3 && named) done = true;
         return std::string("{\"values\":[-20.0]}");
     };
     int failures = !run("page and plugin talk both ways", std::move(test), done);
@@ -90,9 +94,11 @@ int main()
     std::atomic<int> polls { 0 };
     hafen::ui::Callbacks real;
     real.file = hafen::ui::file;
-    real.call = [&](const std::string& op, int, double) {
+    real.call = [&](const std::string& op, int, double, const std::string&) {
         if (op == "params")
             return std::string(testInfo);
+        if (op.rfind("preset", 0) == 0)
+            return std::string(R"({"factory":["One"],"user":[],"canSave":true,"ok":true})");
         if (op == "state" && ++polls >= 5)
             polled = true;
         return std::string("{\"values\":[-6.0]}");

@@ -47,16 +47,33 @@ FetchContent_Declare(clap_wrapper
     GIT_REPOSITORY https://github.com/free-audio/clap-wrapper.git GIT_TAG v0.18.0 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(clap_wrapper)
 
-# clap-wrapper 0.18.0 tells a VST3 host about a change made in the plugin's window, but does not
-# store it in the parameter, so the host reads the old value back. Add the missing line.
-set(_file ${clap_wrapper_SOURCE_DIR}/src/wrapasvst3.cpp)
-file(READ ${_file} _source)
-if(NOT _source MATCHES "hafen: hosts read it back")
-    set(_call "        performEdit(param->getInfo().id, param->asVst3Value(v));")
-    string(REPLACE "${_call}" "        param->setNormalized(param->asVst3Value(v)); // hafen: hosts read it back\n${_call}"
-        _patched "${_source}")
-    if(_patched STREQUAL _source)
-        message(FATAL_ERROR "hafen: the clap-wrapper fix no longer applies, check cmake/Sdks.cmake")
+# Three fixes for clap-wrapper 0.18.0, each one line of its VST3 code.
+function(hafen_patch_wrapper name old new)
+    set(file ${clap_wrapper_SOURCE_DIR}/src/${name})
+    file(READ ${file} source)
+    string(FIND "${source}" "${new}" done)
+    if(done EQUAL -1)
+        string(REPLACE "${old}" "${new}" patched "${source}")
+        if(patched STREQUAL source)
+            message(FATAL_ERROR "hafen: a clap-wrapper fix no longer applies, check cmake/Sdks.cmake")
+        endif()
+        file(WRITE ${file} "${patched}")
     endif()
-    file(WRITE ${_file} "${_patched}")
-endif()
+endfunction()
+
+# A change made in the plugin's window reaches the VST3 host but is not stored in the parameter,
+# so the host reads the old value back.
+set(_old "        performEdit(param->getInfo().id, param->asVst3Value(v));")
+hafen_patch_wrapper(wrapasvst3.cpp "${_old}"
+    "        param->setNormalized(param->asVst3Value(v)); // hafen: hosts read it back\n${_old}")
+
+# The preset list is read on a thread and not waited for, so the first instance of a plugin
+# showed an empty one. (The Audio Unit side waits like this.)
+set(_old "  const auto presetCount = _presetIndex->isComplete() ? _presetIndex->size() : 0;")
+hafen_patch_wrapper(wrapasvst3.cpp "${_old}"
+    "  _presetIndex->waitUntilComplete(1000); // hafen: list them from the first instance\n${_old}")
+
+# Which preset a 0..1 value means: VST3's rule for a list, so REAPER's third entry is the third.
+hafen_patch_wrapper(detail/vst3/process.cpp
+    "const auto index = static_cast<int64_t>(param->asClapValue(value) + 0.5);"
+    "const auto index = std::min<int64_t>(param->getInfo().stepCount, static_cast<int64_t>(value * (param->getInfo().stepCount + 1) + 1e-6)); // hafen")

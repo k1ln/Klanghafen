@@ -25,6 +25,25 @@ def number(value, what):
     return float(value)
 
 
+def preset_values(preset, params):
+    """A preset's value for every parameter, in their order: its own, else the default."""
+    values = dict(preset.get("values") or {})
+    out = []
+    for p in params:
+        value = values.pop(p["name"], p["default"])
+        what = f'preset "{preset["name"]}": "{p["name"]}"'
+        if p.get("labels") and isinstance(value, str):
+            if value not in p["labels"]:
+                fail(f"{what} must be one of {', '.join(p['labels'])}")
+            value = p["labels"].index(value)
+        if not p["min"] <= number(value, what) <= p["max"]:
+            fail(f"{what} is outside min and max")
+        out.append(float(value))
+    if values:
+        fail(f'preset "{preset["name"]}": no parameter called {", ".join(values)}')
+    return out
+
+
 def load(folder):
     path = folder / "plugin.json"
     try:
@@ -68,7 +87,15 @@ def load(folder):
         low, high, default = (number(p.get(k), f'{p["name"]}: "{k}"') for k in ("min", "max", "default"))
         if not (low < high and low <= default <= high):
             fail(f'{p["name"]}: needs min < max and a default between them')
-    window = m.setdefault("window", [420, max(220, 90 + 34 * len(params))])
+    names = set()
+    for preset in m.setdefault("presets", []):
+        name = preset.get("name")
+        if (not isinstance(name, str) or not 0 < len(name.encode()) <= 100 or name != name.strip(" .")
+                or any(ord(ch) < 32 or ch in '/\\:*?"<>|' for ch in name) or name in names):
+            fail(f'each preset needs its own "name", usable as a file name, not {name!r}')
+        names.add(name)
+        preset_values(preset, params)
+    window = m.setdefault("window", [420, max(260, 134 + 34 * len(params))])
     if len(window) != 2 or not all(isinstance(n, int) and 100 <= n <= 4000 for n in window):
         fail('"window" must be [width, height]')
     m.setdefault("midi_in", m["type"] == "instrument")
@@ -112,7 +139,15 @@ def header(m):
                        f"{'true' if p.get('steps') else 'false'}, {labels} }},")
     lines.append(f"inline constexpr std::array<Param, {len(entries)}> params {{{{{''.join(entries)} }}}};")
 
-    # For the plugin's page: hafen.params() returns this.
+    lines += ["", f"struct Preset {{ const char* name; std::array<float, {len(m['params'])}> values; }};"]
+    entries = []
+    for preset in m["presets"]:
+        values = ", ".join(f"{v!r}f" for v in preset_values(preset, m["params"]))
+        entries.append(f"\n    Preset {{ {c(preset['name'])}, {{{{ {values} }}}} }},")
+    body = f" {{{{{''.join(entries)} }}}}" if entries else " {}"
+    lines.append(f"inline constexpr std::array<Preset, {len(entries)}> presets{body};")
+
+    # For the plugin's page: hafen.info() returns this.
     described = json.dumps({"name": m["name"], "instrument": m["type"] == "instrument", "params": m["params"]},
                            ensure_ascii=False)
     lines += ["", f'inline constexpr const char* paramsJson = R"hafen({described})hafen";',

@@ -93,15 +93,25 @@ function play(bus) {
 window.addEventListener('message', async ({ source: from, origin, data }) => {
     if (from !== $('ui').contentWindow || origin !== location.origin || !(data instanceof ArrayBuffer)) return;
     await ready;
-    const [id, op, ...numbers] = new TextDecoder().decode(data).split(' ');
-    const [param, value] = numbers.map(Number);
-    if (op === 'set' && values.has(param)) {
+    const [id, op, param, value, ...words] = new TextDecoder().decode(data).split(' ');
+    const set = (param, value) => {
         values.set(param, value);
         node?.port.postMessage({ param, value });
-    }
+    };
+    if (op === 'set' && values.has(Number(param))) set(Number(param), Number(value));
+    // Factory presets only: the preview saves none.
+    const factory = plugin.presets ?? [];
+    const preset = op === 'preset-load' && factory.find(p => p.name === words.join(' '));
+    if (preset)
+        for (const p of plugin.params) {
+            const wanted = preset.values[p.name] ?? p.default ?? 0;
+            set(p.id, typeof wanted === 'string' ? p.labels.indexOf(wanted) : wanted);
+        }
     const result = op === 'params'
         ? { name: plugin.name, instrument: plugin.type === 'instrument', params: plugin.params }
-        : { values: plugin.params.map(p => values.get(p.id)) };
+        : op.startsWith('preset')
+            ? { factory: factory.map(p => p.name), user: [], canSave: false, ok: true }
+            : { values: plugin.params.map(p => values.get(p.id)) };
     from.postMessage(new TextEncoder().encode(`${id} ${JSON.stringify(result)}`).buffer, origin);
 });
 

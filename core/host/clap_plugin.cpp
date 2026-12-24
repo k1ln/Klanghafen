@@ -15,6 +15,7 @@
 #include "entry.h"
 #include "files.h"
 #include "plugin.h"
+#include "presets.h"
 #ifdef __wasm__
 #include "webview.h"
 #endif
@@ -256,6 +257,8 @@ const void* extension(const clap_plugin_t*, const char* id)
     if (!std::strcmp(id, CLAP_EXT_WEBVIEW)) return &webviewExtension;
 #endif
     if (!std::strcmp(id, CLAP_PLUGIN_AS_VST3) && manifest::midiIn) return &vst3Extension;
+    if ((!std::strcmp(id, CLAP_EXT_PRESET_LOAD) || !std::strcmp(id, CLAP_EXT_PRESET_LOAD_COMPAT)) && presets::any())
+        return &presets::loadExtension;
     return nullptr;
 }
 void onMainThread(const clap_plugin_t*) {}
@@ -296,11 +299,14 @@ ui::Callbacks uiCallbacks(const clap_plugin_t* p)
 {
     ui::Callbacks callbacks;
     callbacks.file = ui::file;
-    // What hafen.js asks for: "params" and "state", or a change the user made to parameter `id`.
-    callbacks.call = [p](const std::string& op, int id, double value) -> std::string {
+    // What hafen.js asks for: "params" and "state", a change the user made to parameter `id`, or
+    // something about presets.
+    callbacks.call = [p](const std::string& op, int id, double value, const std::string& text) -> std::string {
         Plugin& s = self(p);
         if (op == "params")
             return manifest::paramsJson;
+        if (op.rfind("preset", 0) == 0)
+            return presets::fromPage(p, op, id != 0, text);
         const std::uint16_t type = op == "begin" ? CLAP_EVENT_PARAM_GESTURE_BEGIN
             : op == "set"                        ? CLAP_EVENT_PARAM_VALUE
             : op == "end"                        ? CLAP_EVENT_PARAM_GESTURE_END
@@ -323,5 +329,7 @@ bool hafenEntryInit(const char*) { return true; }
 void hafenEntryDeinit() {}
 const void* hafenEntryFactory(const char* id)
 {
-    return std::strcmp(id, CLAP_PLUGIN_FACTORY_ID) ? nullptr : &hafen::factory;
+    if (!std::strcmp(id, CLAP_PLUGIN_FACTORY_ID))
+        return &hafen::factory;
+    return hafen::presets::factory(id);
 }

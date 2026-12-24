@@ -154,6 +154,12 @@ add_test(NAME reload COMMAND reload_test
     ${CMAKE_BINARY_DIR}/dsp/simd.wasm ${CMAKE_BINARY_DIR}/dsp/trap.wasm
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
+# The presets a user saves.
+add_executable(preset_test ${HAFEN_ROOT}/core/test/preset_test.cpp ${HAFEN_ROOT}/core/host/user_presets.cpp)
+target_include_directories(preset_test PRIVATE ${HAFEN_ROOT}/core/host)
+add_test(NAME user_presets COMMAND preset_test)
+set_tests_properties(user_presets PROPERTIES ENVIRONMENT HAFEN_PRESET_DIR=${CMAKE_BINARY_DIR}/preset-test)
+
 # The built plugins, loaded as a DAW would and given audio and events.
 add_executable(plugin_test ${HAFEN_ROOT}/core/test/plugin_test.cpp)
 target_include_directories(plugin_test PRIVATE ${choc_SOURCE_DIR})

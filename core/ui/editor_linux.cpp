@@ -1,7 +1,7 @@
 // Editor on Linux. GTK cannot be loaded into every DAW, so the WebView runs in a process of its
 // own (helper_linux.cpp). The helper is built into the plugin, and the two talk over a socket:
 //
-//   helper -> plugin   "call <id> <op> <index> <value>"   "file <id> <path>"
+//   helper -> plugin   "call <id> <op> <index> <value> <text>"   "file <id> <path>"
 //   plugin -> helper   "reply <id> <length> <type>" + bytes (length -1: not found)
 //                      "show"   "hide"
 #include "editor.h"
@@ -159,7 +159,10 @@ private:
             int index = 0;
             double value = 0;
             in >> op >> index >> value;
-            found = File { callbacks_.call(op, index, value), "application/json" };
+            std::string text; // the rest of the line, after one space
+            if (in.get() == ' ')
+                std::getline(in, text);
+            found = File { callbacks_.call(op, index, value, text), "application/json" };
         } else if (kind == "file") {
             std::string path;
             std::getline(in >> std::ws, path);

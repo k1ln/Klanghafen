@@ -59,7 +59,7 @@ function(hafen_add_plugin target)
 
     set(host ${HAFEN_ROOT}/core/host)
     add_library(${target}_impl STATIC ${host}/clap_plugin.cpp ${host}/process.cpp ${host}/ports.cpp ${host}/gui.cpp
-        ${gen}/dsp_wasm.h)
+        ${host}/presets.cpp ${host}/user_presets.cpp ${gen}/dsp_wasm.h)
     hafen_ui_files(${target}_impl ${ARG_DIR} ${gen})
     if(MSVC) # names in plugin.json may be any language
         target_compile_options(${target}_impl PRIVATE /utf-8)
@@ -152,8 +152,12 @@ function(hafen_add_plugin target)
         # The bundle folder, two above the binary. The validator rejects "..".
         set(vst3 $<PATH:GET_PARENT_PATH,$<PATH:GET_PARENT_PATH,$<TARGET_FILE_DIR:${target}_vst3>>>)
     endif()
+    # Not the preset discovery tests: this validator deadlocks on a plugin with two presets or more.
+    # Fixed upstream on 2026-10-23 (91ee840), not released yet. plugin_test covers discovery.
     add_test(NAME clap_${target}
-        COMMAND ${HAFEN_TOOLS}/clap-validator/clap-validator${CMAKE_EXECUTABLE_SUFFIX} validate ${clap})
+        COMMAND ${HAFEN_TOOLS}/clap-validator/clap-validator${CMAKE_EXECUTABLE_SUFFIX} validate ${clap}
+                --exclude preset-discovery)
+    set_tests_properties(clap_${target} PROPERTIES TIMEOUT 300)
     add_test(NAME vst3_${target} COMMAND validator ${vst3})
     add_dependencies(${target}_vst3 validator)
 endfunction()

@@ -25,7 +25,8 @@ public:
                 const auto op = args.size() > 0 ? args[0].toString() : std::string();
                 const int index = args.size() > 1 ? args[1].getWithDefault<int>(0) : 0;
                 const double value = args.size() > 2 ? args[2].getWithDefault<double>(0.0) : 0.0;
-                return choc::json::parse(call(op, index, value));
+                const auto text = args.size() > 3 ? args[3].toString() : std::string();
+                return choc::json::parse(call(op, index, value, text));
             });
             view.navigate({});
         };

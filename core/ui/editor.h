@@ -13,8 +13,8 @@ struct File {
 };
 
 struct Callbacks {
-    // window.hafenCall(op, index, value) in the page. Returns a JSON object.
-    std::function<std::string(const std::string& op, int index, double value)> call;
+    // window.hafenCall(op, index, value, text) in the page. Returns a JSON object.
+    std::function<std::string(const std::string& op, int index, double value, const std::string& text)> call;
     // A file of the UI. The path starts with '/'.
     std::function<std::optional<File>(const std::string& path)> file;
 };

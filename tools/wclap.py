@@ -110,7 +110,8 @@ def main():
     sources = {
         "c": [work / "dsp.c", runtime / "wasm-rt-impl.c", runtime / "wasm-rt-mem-impl.c"],
         "c++": [host / f for f in ("clap_plugin.cpp", "process.cpp", "ports.cpp", "engine.cpp",
-                                   "engine_wasm2c.cpp", "webview.cpp", "entry.cpp")]
+                                   "engine_wasm2c.cpp", "webview.cpp", "entry.cpp",
+                                   "presets.cpp", "user_presets.cpp")]
                + [ROOT / "core" / "ui" / "files.cpp"],
     }
     host_includes = [f"-I{p}" for p in (ROOT / "core", host, ROOT / "core" / "ui", args.generated, *args.include)]

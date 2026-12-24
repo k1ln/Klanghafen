@@ -90,11 +90,13 @@ int main(int argc, char** argv)
 
     hafen::ui::Callbacks callbacks;
     callbacks.file = [](const std::string& path) { return request("file", path); };
-    callbacks.call = [](const std::string& op, int index, double value) {
-        std::ostringstream text; // gtk_init set the user's locale; numbers go over in the C locale
-        text.imbue(std::locale::classic());
-        text << (op.empty() ? "state" : op) << ' ' << index << ' ' << value;
-        const auto reply = request("call", text.str());
+    callbacks.call = [](const std::string& op, int index, double value, const std::string& text) {
+        std::ostringstream line; // gtk_init set the user's locale; numbers go over in the C locale
+        line.imbue(std::locale::classic());
+        line << (op.empty() ? "state" : op) << ' ' << index << ' ' << value << ' ';
+        for (const char c : text)
+            line << (c == '\n' || c == '\r' ? ' ' : c); // a request is one line
+        const auto reply = request("call", line.str());
         return reply ? reply->data : std::string("{}");
     };
     editor = hafen::ui::Editor::create(std::move(callbacks));

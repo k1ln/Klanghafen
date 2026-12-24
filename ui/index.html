@@ -13,8 +13,18 @@
   label { display: grid; grid-template-columns: 6.5em 1fr 5.5em; align-items: center; gap: 12px; }
   input, select { width: 100%; accent-color: #5cc8ff; }
   output { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #presets { display: flex; gap: 8px; }
+  #presets[hidden], #presets [hidden] { display: none; }
+  #presets select, #presets input { flex: 1; min-width: 0; }
+  #presets button { white-space: nowrap; }
 </style>
 <h1 id="name"></h1>
+<div id="presets" hidden>
+  <select id="preset"></select>
+  <input id="preset-name" value="My preset" spellcheck="false">
+  <button id="preset-save">Save</button>
+  <button id="preset-delete" hidden>Delete</button>
+</div>
 <main id="controls" style="display: contents"></main>
 <script src="hafen.js"></script>
 <script>
@@ -55,5 +65,41 @@
     }
     hafen.onChange((id, value) => shows.get(id)?.(value));
   });
+
+  // Factory presets come from plugin.json; "Yours" are saved by this window.
+  const list = document.getElementById('preset'), field = document.getElementById('preset-name');
+  const saveButton = document.getElementById('preset-save'), remove = document.getElementById('preset-delete');
+  const selected = () => ({ user: list.value[0] === 'u', name: list.value.slice(2) });
+
+  function fill({ factory, user, canSave }, select = '') {
+    list.replaceChildren(new Option('Presets', ''));
+    for (const [title, names, kind] of [['Factory', factory, 'f'], ['Yours', user, 'u']]) {
+      if (!names.length) continue;
+      const group = document.createElement('optgroup');
+      group.label = title;
+      group.append(...names.map(name => new Option(name, `${kind}:${name}`)));
+      list.append(group);
+    }
+    list.value = select;
+    field.hidden = saveButton.hidden = !canSave;
+    remove.hidden = !select.startsWith('u:');
+    document.getElementById('presets').hidden = !canSave && !factory.length;
+  }
+
+  list.addEventListener('change', async () => {
+    remove.hidden = !selected().user;
+    if (!list.value) return;
+    const { user, name } = selected();
+    if (user) field.value = name;
+    await hafen.loadPreset(name, user);
+  });
+  saveButton.addEventListener('click', async () => {
+    const name = field.value.trim();
+    const result = await hafen.savePreset(name);
+    fill(result, result.ok ? `u:${name}` : '');
+    field.style.outline = result.ok ? '' : '2px solid #ff6b6b'; // a name that cannot be a file
+  });
+  remove.addEventListener('click', async () => fill(await hafen.deletePreset(selected().name)));
+  hafen.presets().then(result => fill(result));
 </script>
 </html>

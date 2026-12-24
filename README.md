@@ -84,6 +84,33 @@ A plugin folder somewhere else is built with `cmake -B build -DHAFEN_PLUGINS=pat
 - `params`: `id` is what the DSP and saved projects use, so never reuse one. A parameter with
   `labels` is a choice; `"steps": true` makes a whole number.
 - `midi_in` (instruments have it), `midi_out`, `window` (`[width, height]`): optional.
+- `presets`: optional, see below.
+
+## Presets
+
+Factory presets are part of plugin.json. Values are by parameter name; a choice takes its label,
+and a parameter you leave out gets its default:
+
+```json
+  "presets": [
+    { "name": "Gentle", "values": { "Ratio": 2, "Attack": 20 } },
+    { "name": "Ducking", "values": { "Threshold": -30, "Ratio": 8, "Key": "Sidechain" } }
+  ]
+```
+
+They appear in the plugin window, and in the preset list of VST3 and Audio Unit hosts. Add new ones
+at the end: those hosts remember a preset by its position.
+
+The window also saves the user's own presets, one small text file each:
+
+| System | Folder |
+|---|---|
+| macOS | `~/Library/Audio/Presets/Klanghafen/<plugin id>/` |
+| Windows | `%APPDATA%\Klanghafen\<plugin id>\` |
+| Linux | `~/.local/share/klanghafen/<plugin id>/` |
+
+These are listed in the plugin window only, not in the host's preset list. The browser preview
+and WebCLAP cannot save them.
 
 ## The plugin window
 
@@ -95,6 +122,8 @@ the plugin through [ui/hafen.js](ui/hafen.js):
     hafen.set(id, value)                           // change a parameter
     hafen.begin(id); hafen.end(id);                // around a drag: one gesture in the DAW
     hafen.onChange((id, value) => ...);            // at the start, and when the DAW changes it
+    await hafen.presets();                         // { factory, user, canSave }
+    hafen.loadPreset(name, user); hafen.savePreset(name); hafen.deletePreset(name);
 
 [ui/index.html](ui/index.html) shows a control for every parameter. For your own page, put an
 `index.html` into your plugin's `ui/` folder. The files are built into the plugin. Users on Linux need `libwebkit2gtk-4.1-0`; Windows 10 and 11
@@ -166,6 +195,7 @@ The plugins run on macOS 11 or newer, on Apple silicon only. Standalone apps are
 - [x] macOS signing and notarizing (synth and compressor accepted by Apple; the signed copies
       render in REAPER and pass `auval`)
 - [ ] Windows signing, LV2, AUv3, AAX
+- [x] Factory and user presets (tried in REAPER on macOS; Audio Unit presets with a test host)
 - [x] MIT license
 
 ## Known limits

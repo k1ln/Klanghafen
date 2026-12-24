@@ -1,6 +1,6 @@
 // The window of a WebCLAP: no WebView of our own, the host shows the page. CLAP's draft webview
 // extension hands it the files of ui/ and carries the messages of ui/hafen.js.
-//   page -> plugin   "<call> <op> <parameter id> <value>"
+//   page -> plugin   "<call> <op> <parameter id> <value> <text>"
 //   plugin -> page   "<call> <JSON result>"
 #include "webview.h"
 
@@ -45,16 +45,18 @@ bool getResource(const clap_plugin_t*, const char* path, char* mime, uint32_t ca
 
 bool receive(const clap_plugin_t* p, const void* buffer, uint32_t size)
 {
-    if (!buffer || size > 128)
+    if (!buffer || size > 512)
         return false;
     const std::string message(static_cast<const char*>(buffer), size);
     unsigned call = 0;
-    char op[8] {};
-    int id = 0;
+    char op[16] {};
+    int id = 0, end = 0;
     double value = 0;
-    if (std::sscanf(message.c_str(), "%u %7s %d %lf", &call, op, &id, &value) != 4)
+    if (std::sscanf(message.c_str(), "%u %15s %d %lf%n", &call, op, &id, &value, &end) != 4)
         return false;
-    const std::string reply = std::to_string(call) + " " + uiCallbacks(p).call(op, id, value);
+    const auto after = static_cast<std::size_t>(end) + 1; // one space, then the text
+    const std::string text = after < message.size() ? message.substr(after) : std::string();
+    const std::string reply = std::to_string(call) + " " + uiCallbacks(p).call(op, id, value, text);
 
     const Plugin& s = self(p);
     const auto* host = static_cast<const clap_host_webview_t*>(s.host->get_extension(s.host, CLAP_EXT_WEBVIEW));
