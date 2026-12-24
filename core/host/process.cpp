@@ -1,6 +1,7 @@
 // Events and audio. The block is split at every event, so parameters and notes are sample
 // accurate without the DSP knowing about event queues.
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <limits>
 
@@ -244,6 +245,11 @@ clap_process_status process(const clap_plugin_t* p, const clap_process_t* data)
         for (float* channel : out)
             if (channel)
                 std::memset(channel, 0, sizeof(float) * data->frames_count);
+    // A filter that blew up: what is no number becomes silence, so that it cannot spoil the mix.
+    for (float* channel : out)
+        for (uint32_t i = 0; channel && i < data->frames_count; ++i)
+            if (!std::isfinite(channel[i]))
+                channel[i] = 0;
     for (uint32_t i = 0; i < data->audio_outputs_count; ++i)
         data->audio_outputs[i].constant_mask = 0;
     for (int c = 0; c < 2; ++c) // a mono output shows on both sides

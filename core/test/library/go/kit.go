@@ -31,6 +31,7 @@ var (
 	pluck       hafen.Pluck
 	clarinet    hafen.Clarinet
 	flute       hafen.Flute
+	ladder      hafen.Ladder
 )
 
 func main() {}
@@ -92,6 +93,9 @@ func start() {
 	case 29:
 		flute.Init(rate)
 		flute.NoteOn(440, 0.8)
+	case 30:
+		ladder.Init(rate)
+		ladder.Set(700, 0.8, 2)
 	}
 }
 
@@ -192,6 +196,8 @@ func process(frames int32) {
 				flute.NoteOff()
 			}
 			left = flute.Tick()
+		case 30:
+			left = ladder.Tick(x)
 		}
 		output[0][i] = left
 		output[1][i] = right

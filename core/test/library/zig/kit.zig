@@ -27,6 +27,7 @@ var freeverb: hf.Freeverb = .{};
 var pluck: hf.Pluck = .{};
 var clarinet: hf.Clarinet = .{};
 var flute: hf.Flute = .{};
+var ladder: hf.Ladder = .{};
 
 fn start() void {
     t = 0;
@@ -95,6 +96,10 @@ fn start() void {
         29 => {
             flute.init(rate);
             flute.noteOn(440, 0.8);
+        },
+        30 => {
+            ladder.init(rate);
+            ladder.set(700, 0.8, 2);
         },
         else => {},
     }
@@ -185,6 +190,7 @@ export fn hafen_process(frames: i32) void {
                 if (release) flute.noteOff();
                 left = flute.tick();
             },
+            30 => left = ladder.tick(x),
             else => {},
         }
         output[0][i] = left;

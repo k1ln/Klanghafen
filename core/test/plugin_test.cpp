@@ -428,6 +428,13 @@ void probe(const clap_plugin_factory_t* factory)
     check(out.audio[2][0] == 0 && render->set(p.plugin, CLAP_RENDER_OFFLINE)
               && p.run(64, in, 6).audio[2][0] == 1,
           "is told about offline rendering");
+
+    // Key 127 makes the test module send NaN and infinity, as a filter that blew up would.
+    out = p.run(64, in, 6, { param(0, 0, 0), note(0, CLAP_EVENT_NOTE_ON, 127, -1) });
+    bool quiet = true;
+    for (const float value : out.audio[0])
+        quiet = quiet && value == 0.0f;
+    check(quiet && out.audio[1][63] == 0.2f, "what is no number reaches the host as silence");
 }
 
 } // namespace

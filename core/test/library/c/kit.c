@@ -28,6 +28,7 @@ static hf_freeverb freeverb;
 static hf_pluck pluck;
 static hf_clarinet clarinet;
 static hf_flute flute;
+static hf_ladder ladder;
 
 static void start(void)
 {
@@ -58,6 +59,7 @@ static void start(void)
     case 27: hf_pluck_init(&pluck, rate); hf_pluck_note_on(&pluck, 220, 0.8f); break;
     case 28: hf_clarinet_init(&clarinet, rate); hf_clarinet_note_on(&clarinet, 220, 0.8f); break;
     case 29: hf_flute_init(&flute, rate); hf_flute_note_on(&flute, 440, 0.8f); break;
+    case 30: hf_ladder_init(&ladder, rate); hf_ladder_set(&ladder, 700, 0.8f, 2); break;
     }
 }
 
@@ -111,6 +113,7 @@ void hafen_process(int frames)
         case 27: if (release) hf_pluck_note_off(&pluck); left = hf_pluck_tick(&pluck); break;
         case 28: if (release) hf_clarinet_note_off(&clarinet); left = hf_clarinet_tick(&clarinet); break;
         case 29: if (release) hf_flute_note_off(&flute); left = hf_flute_tick(&flute); break;
+        case 30: left = hf_ladder_tick(&ladder, x); break;
         }
         output[0][i] = left;
         output[1][i] = right;

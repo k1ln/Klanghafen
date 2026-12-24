@@ -363,6 +363,77 @@ export class Svf extends Effect {
   }
 }
 
+/** Moog style ladder, 24 dB an octave (Stilson and Smith). Resonance 0..1 (near 1 it sings by
+ *  itself), drive 1 and up pushes the input into tanh. */
+export class Ladder extends Effect {
+  private rate: f32 = 0;
+  private p: f32 = 0;
+  private k: f32 = 0;
+  private r: f32 = 0;
+  private drive: f32 = 0;
+  private scale: f32 = 0;
+  private prev: f32 = 0;
+  private oldx: f32 = 0;
+  private y1: f32 = 0;
+  private y2: f32 = 0;
+  private y3: f32 = 0;
+  private y4: f32 = 0;
+  private old1: f32 = 0;
+  private old2: f32 = 0;
+  private old3: f32 = 0;
+
+  init(rate: f32): void {
+    this.rate = rate;
+    this.set(1000, 0.3);
+    this.clear();
+  }
+  set(hz: f32, resonance: f32, drive: f32 = 1): void {
+    const twice = this.rate * 2; // it runs at twice the rate
+    const w = <f32>2 * clamp(hz, 20, twice * <f32>0.45) / twice;
+    this.p = w * (<f32>1.8 - <f32>0.8 * w);
+    this.k = <f32>2 * this.p - 1;
+    const t = (<f32>1 - this.p) * <f32>1.386249;
+    const t2 = <f32>12 + t * t;
+    this.r = resonance * (t2 + <f32>6 * t) / (t2 - <f32>6 * t);
+    this.drive = drive < <f32>0.001 ? <f32>0.001 : drive;
+    this.scale = <f32>1 / Mathf.tanh(this.drive);
+  }
+  clear(): void {
+    this.prev = 0;
+    this.oldx = 0;
+    this.y1 = 0;
+    this.y2 = 0;
+    this.y3 = 0;
+    this.y4 = 0;
+    this.old1 = 0;
+    this.old2 = 0;
+    this.old3 = 0;
+  }
+  tick(x: f32): f32 {
+    const driven = Mathf.tanh(this.drive * x) * this.scale;
+    let sum: f32 = 0;
+    for (let half = 1; half <= 2; half++) {
+      const input = this.prev + (driven - this.prev) * <f32>0.5 * <f32>half - this.r * this.y4;
+      this.y1 = input * this.p + this.oldx * this.p - this.k * this.y1;
+      this.y2 = this.y1 * this.p + this.old1 * this.p - this.k * this.y2;
+      this.y3 = this.y2 * this.p + this.old2 * this.p - this.k * this.y3;
+      this.y4 = this.y3 * this.p + this.old3 * this.p - this.k * this.y4;
+      this.y4 -= this.y4 * this.y4 * this.y4 / <f32>6;
+      this.oldx = input;
+      this.old1 = this.y1;
+      this.old2 = this.y2;
+      this.old3 = this.y3;
+      sum += this.y4;
+    }
+    this.prev = driven;
+    if (!(Mathf.abs(sum) < 1000)) { // it ran away
+      this.clear();
+      return 0;
+    }
+    return sum * <f32>0.5;
+  }
+}
+
 /** A delay line of n samples. */
 export class Delay {
   private data: StaticArray<f32>;

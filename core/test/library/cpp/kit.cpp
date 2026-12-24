@@ -28,6 +28,7 @@ static hf::Freeverb freeverb;
 static hf::Pluck pluck;
 static hf::Clarinet clarinet;
 static hf::Flute flute;
+static hf::Ladder ladder;
 
 static void start(void)
 {
@@ -58,6 +59,7 @@ static void start(void)
     case 27: pluck.init(rate); pluck.note_on(220, 0.8f); break;
     case 28: clarinet.init(rate); clarinet.note_on(220, 0.8f); break;
     case 29: flute.init(rate); flute.note_on(440, 0.8f); break;
+    case 30: ladder.init(rate); ladder.set(700, 0.8f, 2); break;
     }
 }
 
@@ -111,6 +113,7 @@ void hafen_process(int frames)
         case 27: if (release) pluck.note_off(); left = pluck.tick(); break;
         case 28: if (release) clarinet.note_off(); left = clarinet.tick(); break;
         case 29: if (release) flute.note_off(); left = flute.tick(); break;
+        case 30: left = ladder.tick(x); break;
         }
         output[0][i] = left;
         output[1][i] = right;

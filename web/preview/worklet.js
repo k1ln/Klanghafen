@@ -48,7 +48,11 @@ class HafenDsp extends AudioWorkletProcessor {
                     }
                 });
                 this.dsp.hafen_process(frames);
-                for (let c = 0; c < output.length; c++) output[c].set(view(this.dsp.hafen_output(0, c)));
+                for (let c = 0; c < output.length; c++) {
+                    output[c].set(view(this.dsp.hafen_output(0, c)));
+                    // As in the plugin: what is no number is silence.
+                    for (let i = 0; i < frames; i++) if (!Number.isFinite(output[c][i])) output[c][i] = 0;
+                }
             } catch (error) { // a crashed module is silent until the next build
                 this.dsp = null;
                 for (const samples of output) samples.fill(0);

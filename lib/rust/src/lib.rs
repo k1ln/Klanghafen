@@ -401,6 +401,69 @@ impl Svf {
     }
 }
 
+/// Moog style ladder, 24 dB an octave (Stilson and Smith). Resonance 0..1 (near 1 it sings by
+/// itself), drive 1 and up pushes the input into tanh.
+pub struct Ladder {
+    rate: f32,
+    p: f32,
+    k: f32,
+    r: f32,
+    drive: f32,
+    scale: f32,
+    prev: f32,
+    oldx: f32,
+    y: [f32; 4],
+    old: [f32; 3],
+}
+impl Ladder {
+    pub const fn new() -> Self {
+        Ladder { rate: 0.0, p: 0.0, k: 0.0, r: 0.0, drive: 0.0, scale: 0.0, prev: 0.0, oldx: 0.0, y: [0.0; 4], old: [0.0; 3] }
+    }
+    pub fn init(&mut self, rate: f32) {
+        self.rate = rate;
+        self.set(1000.0, 0.3, 1.0);
+        self.clear();
+    }
+    pub fn set(&mut self, hz: f32, resonance: f32, drive: f32) {
+        let twice = self.rate * 2.0; // it runs at twice the rate
+        let w = 2.0 * hz.clamp(20.0, twice * 0.45) / twice;
+        self.p = w * (1.8 - 0.8 * w);
+        self.k = 2.0 * self.p - 1.0;
+        let t = (1.0 - self.p) * 1.386249;
+        let t2 = 12.0 + t * t;
+        self.r = resonance * (t2 + 6.0 * t) / (t2 - 6.0 * t);
+        self.drive = drive.max(0.001);
+        self.scale = 1.0 / self.drive.tanh();
+    }
+    pub fn clear(&mut self) {
+        self.prev = 0.0;
+        self.oldx = 0.0;
+        self.y = [0.0; 4];
+        self.old = [0.0; 3];
+    }
+    pub fn tick(&mut self, x: f32) -> f32 {
+        let driven = (self.drive * x).tanh() * self.scale;
+        let mut sum = 0.0;
+        for half in 1..=2 {
+            let input = self.prev + (driven - self.prev) * 0.5 * half as f32 - self.r * self.y[3];
+            self.y[0] = input * self.p + self.oldx * self.p - self.k * self.y[0];
+            for i in 1..4 {
+                self.y[i] = self.y[i - 1] * self.p + self.old[i - 1] * self.p - self.k * self.y[i];
+            }
+            self.y[3] -= self.y[3] * self.y[3] * self.y[3] / 6.0;
+            self.oldx = input;
+            self.old = [self.y[0], self.y[1], self.y[2]];
+            sum += self.y[3];
+        }
+        self.prev = driven;
+        if !(sum.abs() < 1000.0) {
+            self.clear(); // it ran away
+            return 0.0;
+        }
+        sum * 0.5
+    }
+}
+
 /// A delay line of N samples.
 pub struct Delay<const N: usize> {
     data: [f32; N],
@@ -938,7 +1001,7 @@ impl Freeverb {
     }
 }
 
-effects!(OnePole, DcBlock, Biquad, Svf, Echo, Chorus, PitchShift, Compressor, PrcRev, JcRev, NRev, Freeverb);
+effects!(OnePole, DcBlock, Biquad, Svf, Ladder, Echo, Chorus, PitchShift, Compressor, PrcRev, JcRev, NRev, Freeverb);
 
 const PLUCK_SIZE: usize = 8192;
 

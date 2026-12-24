@@ -289,6 +289,55 @@ func (f *Svf) Tick(x float32) float32 {
 	return v2
 }
 
+// Ladder is a Moog style filter, 24 dB an octave (Stilson and Smith). Resonance 0..1 (near 1
+// it sings by itself), drive 1 and up pushes the input into tanh.
+type Ladder struct {
+	rate, p, k, r, drive, scale, prev, oldx float32
+	y                                       [4]float32
+	old                                     [3]float32
+}
+
+func tanh(x float32) float32 { return float32(math.Tanh(float64(x))) }
+
+func (f *Ladder) Set(hz, resonance, drive float32) {
+	twice := f.rate * 2 // it runs at twice the rate
+	w := 2 * clamp(hz, 20, twice*0.45) / twice
+	f.p = w * (1.8 - 0.8*w)
+	f.k = 2*f.p - 1
+	t := (1 - f.p) * 1.386249
+	t2 := 12 + t*t
+	f.r = resonance * (t2 + 6*t) / (t2 - 6*t)
+	f.drive = max(drive, 0.001)
+	f.scale = 1 / tanh(f.drive)
+}
+func (f *Ladder) Clear() { f.prev, f.oldx, f.y, f.old = 0, 0, [4]float32{}, [3]float32{} }
+func (f *Ladder) Init(rate float32) {
+	f.rate = rate
+	f.Set(1000, 0.3, 1)
+	f.Clear()
+}
+func (f *Ladder) Tick(x float32) float32 {
+	driven := tanh(f.drive*x) * f.scale
+	sum := float32(0)
+	for half := 1; half <= 2; half++ {
+		in := f.prev + (driven-f.prev)*0.5*float32(half) - f.r*f.y[3]
+		f.y[0] = in*f.p + f.oldx*f.p - f.k*f.y[0]
+		for i := 1; i < 4; i++ {
+			f.y[i] = f.y[i-1]*f.p + f.old[i-1]*f.p - f.k*f.y[i]
+		}
+		f.y[3] -= f.y[3] * f.y[3] * f.y[3] / 6
+		f.oldx = in
+		f.old = [3]float32{f.y[0], f.y[1], f.y[2]}
+		sum += f.y[3]
+	}
+	f.prev = driven
+	if !(abs(sum) < 1000) { // it ran away
+		f.Clear()
+		return 0
+	}
+	return sum * 0.5
+}
+
 // Delay is a delay line on memory you give it.
 type Delay struct {
 	data []float32

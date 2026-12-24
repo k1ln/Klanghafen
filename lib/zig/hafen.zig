@@ -353,6 +353,63 @@ pub const Svf = struct {
     }
 };
 
+/// Moog style ladder, 24 dB an octave (Stilson and Smith). Resonance 0..1 (near 1 it sings by
+/// itself), drive 1 and up pushes the input into tanh.
+pub const Ladder = struct {
+    rate: f32 = 0,
+    p: f32 = 0,
+    k: f32 = 0,
+    r: f32 = 0,
+    drive: f32 = 0,
+    scale: f32 = 0,
+    prev: f32 = 0,
+    oldx: f32 = 0,
+    y: [4]f32 = .{ 0, 0, 0, 0 },
+    old: [3]f32 = .{ 0, 0, 0 },
+
+    pub fn init(f: *Ladder, rate: f32) void {
+        f.rate = rate;
+        f.set(1000, 0.3, 1);
+        f.clear();
+    }
+    pub fn set(f: *Ladder, hz: f32, resonance: f32, drive_by: f32) void {
+        const twice = f.rate * 2.0; // it runs at twice the rate
+        const w = 2.0 * std.math.clamp(hz, 20.0, twice * 0.45) / twice;
+        f.p = w * (1.8 - 0.8 * w);
+        f.k = 2.0 * f.p - 1.0;
+        const t = (1.0 - f.p) * 1.386249;
+        const t2 = 12.0 + t * t;
+        f.r = resonance * (t2 + 6.0 * t) / (t2 - 6.0 * t);
+        f.drive = @max(drive_by, 0.001);
+        f.scale = 1.0 / std.math.tanh(f.drive);
+    }
+    pub fn clear(f: *Ladder) void {
+        f.prev = 0;
+        f.oldx = 0;
+        f.y = .{ 0, 0, 0, 0 };
+        f.old = .{ 0, 0, 0 };
+    }
+    pub fn tick(f: *Ladder, x: f32) f32 {
+        const driven = std.math.tanh(f.drive * x) * f.scale;
+        var sum: f32 = 0;
+        for ([_]f32{ 0.5, 1.0 }) |part| {
+            const in = f.prev + (driven - f.prev) * part - f.r * f.y[3];
+            f.y[0] = in * f.p + f.oldx * f.p - f.k * f.y[0];
+            for (1..4) |i| f.y[i] = f.y[i - 1] * f.p + f.old[i - 1] * f.p - f.k * f.y[i];
+            f.y[3] -= f.y[3] * f.y[3] * f.y[3] / 6.0;
+            f.oldx = in;
+            f.old = .{ f.y[0], f.y[1], f.y[2] };
+            sum += f.y[3];
+        }
+        f.prev = driven;
+        if (!(@abs(sum) < 1000.0)) { // it ran away
+            f.clear();
+            return 0;
+        }
+        return sum * 0.5;
+    }
+};
+
 /// A delay line of n samples.
 pub fn Delay(comptime n: usize) type {
     return struct {

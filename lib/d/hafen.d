@@ -12,7 +12,7 @@
  */
 module hafen;
 
-import core.stdc.math : atan2f, cosf, expf, fabsf, floorf, fmaxf, fminf, log10f, powf, sinf, sqrtf, tanf;
+import core.stdc.math : atan2f, cosf, expf, fabsf, floorf, fmaxf, fminf, log10f, powf, sinf, sqrtf, tanf, tanhf;
 
 nothrow @nogc:
 
@@ -282,6 +282,57 @@ struct Svf
         band = v1;
         high = x - k * v1 - v2;
         return v2;
+    }
+}
+
+/// Moog style ladder, 24 dB an octave (Stilson and Smith). Resonance 0..1 (near 1 it sings by
+/// itself), drive 1 and up pushes the input into tanh.
+struct Ladder
+{
+    float rate = 0, p = 0, k = 0, r = 0, drive = 0, scale = 0, prev = 0, oldx = 0;
+    float[4] y = 0;
+    float[3] old = 0;
+    nothrow @nogc:
+    void set(float hz, float resonance, float driveBy = 1)
+    {
+        const twice = rate * 2; // it runs at twice the rate
+        const w = 2 * clamp(hz, 20, twice * 0.45f) / twice;
+        p = w * (1.8f - 0.8f * w);
+        k = 2 * p - 1;
+        const t = (1 - p) * 1.386249f, t2 = 12 + t * t;
+        r = resonance * (t2 + 6 * t) / (t2 - 6 * t);
+        drive = driveBy < 0.001f ? 0.001f : driveBy;
+        scale = 1 / tanhf(drive);
+    }
+    void clear() { prev = 0; oldx = 0; y[] = 0; old[] = 0; }
+    void initialize(float sampleRate)
+    {
+        rate = sampleRate;
+        set(1000, 0.3f);
+        clear();
+    }
+    float tick(float x)
+    {
+        const driven = tanhf(drive * x) * scale;
+        float sum = 0;
+        foreach (half; 1 .. 3)
+        {
+            const input = prev + (driven - prev) * 0.5f * half - r * y[3];
+            y[0] = input * p + oldx * p - k * y[0];
+            foreach (i; 1 .. 4)
+                y[i] = y[i - 1] * p + old[i - 1] * p - k * y[i];
+            y[3] -= y[3] * y[3] * y[3] / 6;
+            oldx = input;
+            old[] = y[0 .. 3];
+            sum += y[3];
+        }
+        prev = driven;
+        if (!(fabsf(sum) < 1000))
+        {
+            clear(); // it ran away
+            return 0;
+        }
+        return sum * 0.5f;
     }
 }
 

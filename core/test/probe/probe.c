@@ -8,6 +8,7 @@
 enum { channels = 6, room = 64 };
 static float input[channels][HAFEN_MAX_FRAMES], output[channels][HAFEN_MAX_FRAMES];
 static int report, offline, playing;
+static int broken;
 static float gain = 1.0f;
 static double tempo, beats;
 static long long waiting[room], made[room];
@@ -46,7 +47,13 @@ static void echo(int status, int channel, int key, float velocity)
         waiting[waiting_count++] = HAFEN_MIDI(0, status | (channel & 0x0f), key + 7, (int) (velocity * 127.0f + 0.5f));
 }
 
-void hafen_note_on(int id, int channel, int key, float velocity) { (void) id; echo(0x90, channel, key, velocity); }
+void hafen_note_on(int id, int channel, int key, float velocity)
+{
+    (void) id;
+    if (key == 127)
+        broken = 1; /* what a filter that blew up sends */
+    echo(0x90, channel, key, velocity);
+}
 void hafen_note_off(int id, int channel, int key, float velocity) { (void) id; echo(0x80, channel, key, velocity); }
 
 long long hafen_midi_out(int index) { return index < made_count ? made[index] : -1; }
@@ -67,5 +74,10 @@ void hafen_process(int frames)
             output[1][i] = (float) beats;
             output[2][i] = (float) offline;
             output[3][i] = (float) playing;
+        }
+    if (broken)
+        for (int i = 0; i + 1 < frames; i += 2) {
+            output[0][i] = __builtin_nanf("");
+            output[0][i + 1] = __builtin_inff();
         }
 }

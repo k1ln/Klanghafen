@@ -7,7 +7,7 @@ export const names = ['sine', 'saw', 'square', 'triangle', 'adsr', 'onepole', 'd
     'biquad lowpass', 'biquad highpass', 'biquad bandpass', 'biquad notch', 'biquad peak',
     'biquad lowshelf', 'biquad highshelf', 'svf low', 'svf band', 'svf high', 'delay', 'echo',
     'chorus', 'pitchshift', 'drive', 'compressor', 'prcrev', 'jcrev', 'nrev', 'freeverb', 'pluck',
-    'clarinet', 'flute'];
+    'clarinet', 'flute', 'ladder'];
 const RATE = 48000, LENGTH = RATE, BLOCK = 512;
 
 function render(module, block) {

@@ -95,6 +95,10 @@ note. The report has the compile errors with file and line, the loudness, silenc
 (NaN), crashes, and whether each parameter changes anything. The exit code is 0 only if all is
 well. `--wav out.wav` writes what came out. Needs Node.js.
 
+If broken numbers slip through anyway, the plugin and the preview turn them into silence, so that
+one runaway filter cannot silence a whole mix. A filter that keeps them in its memory stays silent
+until it is cleared.
+
 ```json
 { "ok": true, "plugin": "HafenSynth", "built": true, "problems": [], "errors": [],
   "warnings": [], "notes": [], "sound": { "peak_db": -14.1, "rms_db": -21.7 } }

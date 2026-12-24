@@ -26,6 +26,7 @@ struct Kit {
     pluck: Pluck,
     clarinet: Clarinet,
     flute: Flute,
+    ladder: Ladder,
 }
 
 static mut KIT: Kit = Kit {
@@ -53,6 +54,7 @@ static mut KIT: Kit = Kit {
     pluck: Pluck::new(),
     clarinet: Clarinet::new(),
     flute: Flute::new(),
+    ladder: Ladder::new(),
 };
 
 fn kit() -> &'static mut Kit {
@@ -131,6 +133,10 @@ impl Kit {
             29 => {
                 self.flute.init(rate);
                 self.flute.note_on(440.0, 0.8);
+            }
+            30 => {
+                self.ladder.init(rate);
+                self.ladder.set(700.0, 0.8, 2.0);
             }
             _ => {}
         }
@@ -212,6 +218,7 @@ impl Kit {
                 }
                 (self.flute.tick(), 0.0)
             }
+            30 => (self.ladder.tick(x), 0.0),
             _ => (0.0, 0.0),
         }
     }

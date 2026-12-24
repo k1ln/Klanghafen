@@ -1,7 +1,7 @@
 // See core/test/library/c/kit.c: the same blocks, the same way.
 import {
   Adsr, Biquad, Chain, Chorus, Clarinet, Compressor, DcBlock, Delay, Drive, Echo, Flute, Freeverb,
-  JcRev, Kind, NRev, Noise, OnePole, Osc, PitchShift, Pluck, PrcRev, Svf,
+  JcRev, Kind, Ladder, NRev, Noise, OnePole, Osc, PitchShift, Pluck, PrcRev, Svf,
 } from "hafen";
 
 const outputs = memory.data(8192, 16);
@@ -30,6 +30,7 @@ const freeverb = new Freeverb();
 const pluck = new Pluck();
 const clarinet = new Clarinet();
 const flute = new Flute();
+const ladder = new Ladder();
 
 function start(): void {
   t = 0;
@@ -87,6 +88,9 @@ function start(): void {
   } else if (block == 29) {
     flute.init(rate);
     flute.noteOn(440, 0.8);
+  } else if (block == 30) {
+    ladder.init(rate);
+    ladder.set(700, 0.8, 2);
   }
 }
 
@@ -138,6 +142,7 @@ export function hafen_process(frames: i32): void {
       case 27: if (release) pluck.noteOff(); left = pluck.tick(); break;
       case 28: if (release) clarinet.noteOff(); left = clarinet.tick(); break;
       case 29: if (release) flute.noteOff(); left = flute.tick(); break;
+      case 30: left = ladder.tick(x); break;
     }
     store<f32>(outputs + (<usize>i << 2), left);
     store<f32>(outputs + 4096 + (<usize>i << 2), right);

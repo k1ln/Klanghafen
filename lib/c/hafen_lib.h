@@ -285,6 +285,57 @@ static inline float hf_svf_tick(hf_svf* f, float x)
     return v2;
 }
 
+/* ---- ladder filter: the Moog shape, 24 dB an octave, with drive --------------------------- */
+
+typedef struct { float rate, p, k, r, drive, scale, prev, oldx, y1, y2, y3, y4, old1, old2, old3; } hf_ladder;
+
+/* resonance 0..1 (near 1 it sings by itself), drive 1 and up pushes the input into tanh. */
+static inline void hf_ladder_set(hf_ladder* f, float hz, float resonance, float drive)
+{
+    const float twice = f->rate * 2.0f; /* it runs at twice the rate */
+    const float w = 2.0f * hf_clamp(hz, 20.0f, twice * 0.45f) / twice;
+    f->p = w * (1.8f - 0.8f * w);
+    f->k = 2.0f * f->p - 1.0f;
+    const float t = (1.0f - f->p) * 1.386249f, t2 = 12.0f + t * t;
+    f->r = resonance * (t2 + 6.0f * t) / (t2 - 6.0f * t);
+    f->drive = drive < 0.001f ? 0.001f : drive;
+    f->scale = 1.0f / tanhf(f->drive);
+}
+static inline void hf_ladder_clear(hf_ladder* f)
+{
+    f->prev = f->oldx = f->y1 = f->y2 = f->y3 = f->y4 = f->old1 = f->old2 = f->old3 = 0;
+}
+static inline void hf_ladder_init(hf_ladder* f, float rate)
+{
+    f->rate = rate;
+    hf_ladder_set(f, 1000.0f, 0.3f, 1.0f);
+    hf_ladder_clear(f);
+}
+static inline float hf_ladder_tick(hf_ladder* f, float x)
+{
+    const float driven = tanhf(f->drive * x) * f->scale;
+    float sum = 0;
+    for (int half = 1; half <= 2; ++half) {
+        const float in = f->prev + (driven - f->prev) * 0.5f * (float) half - f->r * f->y4;
+        f->y1 = in * f->p + f->oldx * f->p - f->k * f->y1;
+        f->y2 = f->y1 * f->p + f->old1 * f->p - f->k * f->y2;
+        f->y3 = f->y2 * f->p + f->old2 * f->p - f->k * f->y3;
+        f->y4 = f->y3 * f->p + f->old3 * f->p - f->k * f->y4;
+        f->y4 -= f->y4 * f->y4 * f->y4 / 6.0f;
+        f->oldx = in;
+        f->old1 = f->y1;
+        f->old2 = f->y2;
+        f->old3 = f->y3;
+        sum += f->y4;
+    }
+    f->prev = driven;
+    if (!(fabsf(sum) < 1000.0f)) { /* it ran away */
+        hf_ladder_clear(f);
+        return 0;
+    }
+    return sum * 0.5f;
+}
+
 /* ---- delay line, on memory you give it --------------------------------------------------- */
 
 typedef struct { float* data; int size, at; } hf_delay;
@@ -965,4 +1016,5 @@ static inline float hf_flute_tick(hf_flute* f)
 #ifdef __cplusplus
 }
 #endif
+
 #endif

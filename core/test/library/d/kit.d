@@ -26,6 +26,7 @@ __gshared Freeverb freeverb;
 __gshared Pluck pluck;
 __gshared Clarinet clarinet;
 __gshared Flute flute;
+__gshared Ladder ladder;
 
 extern (C) nothrow @nogc:
 
@@ -59,6 +60,7 @@ void start()
     case 27: pluck.initialize(rate); pluck.noteOn(220, 0.8f); break;
     case 28: clarinet.initialize(rate); clarinet.noteOn(220, 0.8f); break;
     case 29: flute.initialize(rate); flute.noteOn(440, 0.8f); break;
+    case 30: ladder.initialize(rate); ladder.set(700, 0.8f, 2); break;
     default: break;
     }
 }
@@ -118,6 +120,7 @@ void hafen_process(int frames)
         case 27: if (release) pluck.noteOff(); left = pluck.tick(); break;
         case 28: if (release) clarinet.noteOff(); left = clarinet.tick(); break;
         case 29: if (release) flute.noteOff(); left = flute.tick(); break;
+        case 30: left = ladder.tick(x); break;
         default: break;
         }
         output[0][i] = left;

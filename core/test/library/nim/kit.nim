@@ -27,6 +27,7 @@ var
   pluck: Pluck
   clarinet: Clarinet
   flute: Flute
+  ladder: Ladder
 
 {.emit: """void __imported_wasi_snapshot_preview1_proc_exit(int code) { __builtin_trap(); }""".}
 
@@ -86,6 +87,9 @@ proc start() =
   of 29:
     flute.init(rate)
     flute.noteOn(440, 0.8)
+  of 30:
+    ladder.init(rate)
+    ladder.set(700, 0.8, 2)
   else: discard
 
 proc hafenPrepare(sampleRate: cfloat) {.exportc: "hafen_prepare", cdecl.} =
@@ -161,6 +165,7 @@ proc hafenProcess(frames: cint) {.exportc: "hafen_process", cdecl.} =
     of 29:
       if release: flute.noteOff()
       left = flute.tick()
+    of 30: left = ladder.tick(x)
     else: discard
     outputs[0][i] = left
     outputs[1][i] = right

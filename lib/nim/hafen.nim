@@ -256,6 +256,55 @@ proc tick*(f: var Svf, x: float32): float32 =
   f.high = x - f.k * v1 - v2
   v2
 
+# ---- ladder filter: the Moog shape, 24 dB an octave (Stilson and Smith)
+
+type
+  Ladder* = object
+    rate, p, k, r, drive, scale, prev, oldx: float32
+    y: array[4, float32]
+    old: array[3, float32]
+
+proc set*(f: var Ladder, hz, resonance: float32, drive = 1'f32) =
+  ## resonance 0..1 (near 1 it sings by itself), drive 1 and up pushes the input into tanh.
+  let twice = f.rate * 2'f32 # it runs at twice the rate
+  let w = 2'f32 * clamp(hz, 20'f32, twice * 0.45'f32) / twice
+  f.p = w * (1.8'f32 - 0.8'f32 * w)
+  f.k = 2'f32 * f.p - 1'f32
+  let t = (1'f32 - f.p) * 1.386249'f32
+  let t2 = 12'f32 + t * t
+  f.r = resonance * (t2 + 6'f32 * t) / (t2 - 6'f32 * t)
+  f.drive = max(drive, 0.001'f32)
+  f.scale = 1'f32 / tanh(f.drive)
+
+proc clear*(f: var Ladder) =
+  f.prev = 0
+  f.oldx = 0
+  f.y = [0'f32, 0, 0, 0]
+  f.old = [0'f32, 0, 0]
+
+proc init*(f: var Ladder, rate: float32) =
+  f.rate = rate
+  f.set(1000, 0.3)
+  f.clear()
+
+proc tick*(f: var Ladder, x: float32): float32 =
+  let driven = tanh(f.drive * x) * f.scale
+  var sum = 0'f32
+  for part in [0.5'f32, 1'f32]:
+    let input = f.prev + (driven - f.prev) * part - f.r * f.y[3]
+    f.y[0] = input * f.p + f.oldx * f.p - f.k * f.y[0]
+    for i in 1 .. 3:
+      f.y[i] = f.y[i - 1] * f.p + f.old[i - 1] * f.p - f.k * f.y[i]
+    f.y[3] -= f.y[3] * f.y[3] * f.y[3] / 6'f32
+    f.oldx = input
+    f.old = [f.y[0], f.y[1], f.y[2]]
+    sum += f.y[3]
+  f.prev = driven
+  if not (abs(sum) < 1000'f32): # it ran away
+    f.clear()
+    return 0
+  sum * 0.5'f32
+
 # ---- delay line of N samples
 
 type Delay*[N: static int] = object

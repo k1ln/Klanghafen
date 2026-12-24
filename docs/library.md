@@ -26,6 +26,7 @@ The names below are C++'s; the table further down says how each language writes 
 | `DcBlock` | `init()` | `tick(x)` |
 | `Biquad` | `init(rate)`, `set(kind, hz, q, db)`: lowpass, highpass, bandpass, notch, peak, lowshelf, highshelf | `tick(x)` |
 | `Svf` | `init(rate)`, `set(hz, q)`; safe to sweep fast | `tick(x)`: lowpass; then `band` and `high` |
+| `Ladder` | `init(rate)`, `set(hz, resonance, drive)`: the Moog shape, 24 dB an octave; near 1 it sings, drive 1 and up is grittier | `tick(x)` |
 | `Delay` | a line of your own size: `write(x)`, `tap(n)`, `read(n)` between two samples | |
 | `Echo` | `init(rate)`, `set(time, feedback, mix)`; up to 5 s at 48 kHz | `tick(x)` |
 | `Chorus` | `init(rate)`, `set(delayMs, speed, depth, mix)` | `tick(x)`, then `right` |
@@ -84,6 +85,7 @@ the counterparts of the blocks above; see [Faust's libraries](https://faustlibra
 | `Adsr` | `en.adsr(a, d, s, r, gate)` |
 | `Biquad`, `Svf` | `fi.lowpass(order, hz)`, `fi.highpass`, `fi.resonlp`, `fi.svf.lp(hz, q)` |
 | `DcBlock` | `fi.dcblocker` |
+| `Ladder` | `ve.moog_vcf(resonance, hz)`, `ve.moogLadder(normFreq, q)` |
 | `Delay`, `Echo` | `de.delay(max, n)`, `de.fdelay`, `ef.echo` |
 | `Compressor` | `co.compressor_mono(ratio, threshold, attack, release)` |
 | reverbs | `re.jcrev`, `re.mono_freeverb`, `re.stereo_freeverb`, `dm.zita_light` |
@@ -98,7 +100,8 @@ The reverbs, chorus, pitch shifter and the three instruments are ports of the
 [Synthesis ToolKit (STK)](https://github.com/thestk/stk) by Perry R. Cook and Gary P. Scavone, from
 Stanford's CCRMA. Its license is in [lib/LICENSE-STK.txt](../lib/LICENSE-STK.txt). Freeverb is by
 Jezar at Dreampoint (public domain). The biquad formulas are Robert Bristow-Johnson's, the state
-variable filter is Andrew Simper's.
+variable filter is Andrew Simper's. The ladder follows Stilson and Smith's model of the Moog filter
+(CCRMA).
 
 - This is a part of STK, not all of it. Many of its instruments play sample files, which a plugin
   here would have to carry.

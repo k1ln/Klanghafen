@@ -57,6 +57,12 @@ HF_BLOCK(Svf, svf)
     float tick(float x) { return ::hf_svf_tick(this, x); }
 };
 
+// Moog style ladder, 24 dB an octave: resonance 0..1 (near 1 it sings), drive 1 and up.
+HF_BLOCK(Ladder, ladder)
+    void set(float hz, float resonance, float drive = 1) { ::hf_ladder_set(this, hz, resonance, drive); }
+    float tick(float x) { return ::hf_ladder_tick(this, x); }
+};
+
 // A delay line of N samples of its own.
 template <int N>
 struct Delay : ::hf_delay {
