@@ -25,7 +25,7 @@ plus a standalone app where it can be built (on macOS this needs full Xcode).
 - [ ] WebView editor (plain HTML)
 - [ ] Plugin manifest, MIDI, instruments, sidechain
 - [ ] WebCLAP, signing, LV2, AUv3, AAX
-- [ ] License (not chosen yet)
+- [x] MIT license
 
 ## Known limits
 
