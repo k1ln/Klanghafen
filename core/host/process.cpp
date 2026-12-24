@@ -205,6 +205,11 @@ clap_process_status process(const clap_plugin_t* p, const clap_process_t* data)
         manifest::outputs, data->audio_outputs, std::min<std::size_t>(data->audio_outputs_count, most));
 
     const std::array<float, Params::count> before = s.sent;
+    sendParams(s); // before the window's notes, so that they see the current values
+    int played = 0;
+    for (float velocity = 0; s.page.take(played, velocity);)
+        if (!s.failed)
+            note(s, velocity > 0, -1, 0, played, velocity);
     const auto* events = data->in_events;
     const uint32_t count = events->size(events);
     const clap_event_transport_t* transport = data->transport;
@@ -241,6 +246,9 @@ clap_process_status process(const clap_plugin_t* p, const clap_process_t* data)
                 std::memset(channel, 0, sizeof(float) * data->frames_count);
     for (uint32_t i = 0; i < data->audio_outputs_count; ++i)
         data->audio_outputs[i].constant_mask = 0;
+    for (int c = 0; c < 2; ++c) // a mono output shows on both sides
+        if (const float* channel = out[static_cast<std::size_t>(std::min(c, outChannels - 1))])
+            s.page.measure(c, channel, data->frames_count);
     if (!s.failed && (fresh || before != s.sent))
         measure(s);
     return s.failed ? CLAP_PROCESS_CONTINUE : CLAP_PROCESS_CONTINUE_IF_NOT_QUIET;

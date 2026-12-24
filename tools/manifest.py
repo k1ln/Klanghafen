@@ -95,7 +95,11 @@ def load(folder):
             fail(f'each preset needs its own "name", usable as a file name, not {name!r}')
         names.add(name)
         preset_values(preset, params)
-    window = m.setdefault("window", [420, max(260, 134 + 34 * len(params))])
+    # The default page: up to five knobs a row (a row of buttons takes two places), and keys for
+    # an instrument.
+    places = sum(2 if len(p.get("labels") or []) > 2 else 1 for p in params)
+    size = [460, 100 + 97 * max(1, -(-places // 5)) + (72 if m["type"] == "instrument" else 0)]
+    window = m.setdefault("window", size)
     if len(window) != 2 or not all(isinstance(n, int) and 100 <= n <= 4000 for n in window):
         fail('"window" must be [width, height]')
     m.setdefault("midi_in", m["type"] == "instrument")

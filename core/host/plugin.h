@@ -13,6 +13,7 @@
 
 #include "engine.h"
 #include "gui.h"
+#include "page.h"
 #include "params.h"
 #ifdef HAFEN_DEV_WASM
 #include "reload.h"
@@ -38,6 +39,7 @@ struct Plugin {
     std::unique_ptr<Reloader> reloader; // development builds: replaces the engine
 #endif
     Params params;
+    Page page; // notes played in the window, levels shown there
     Gui gui;
 
     std::atomic<bool> offline { false };

@@ -1,6 +1,9 @@
 // The window of the LV2 plugin: the same page as in the other formats. An LV2 window is apart
 // from its plugin and only sees the control ports, so it keeps its own copy of the parameters and
 // writes changes to the ports.
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -11,6 +14,7 @@
 #include <lv2/ui/ui.h>
 #include <lv2/urid/urid.h>
 #include <lv2/atom/atom.h>
+#include <lv2/midi/midi.h>
 
 #include "editor.h"
 #include "files.h"
@@ -22,17 +26,19 @@ namespace {
 namespace lv2 = hafen::manifest::lv2;
 using hafen::Params;
 
-// Something to tell the host: a new port value, or that the user holds a control.
+// Something to tell the host: a new port value, that the user holds a control, or a note.
 struct Message {
-    bool touch;
-    std::uint32_t port;
-    float value;
+    enum Kind { value_, touch_, note_ } kind;
+    std::uint32_t port; // note: the key
+    float value;        // note: the velocity, 0..1
 };
 
 struct Window {
     LV2UI_Write_Function write = nullptr;
     LV2UI_Controller controller = nullptr;
     const LV2UI_Touch* touch = nullptr;
+    LV2_URID midiEvent = 0, eventTransfer = 0; // 0: the host has no URID map, so no notes
+    std::array<bool, 128> held {};
     Params params; // what the ports hold
     std::mutex mutex;
     std::vector<Message> waiting;
@@ -41,15 +47,23 @@ struct Window {
 
 void tell(Window& w, const Message& m)
 {
-    if (!m.touch)
+    if (m.kind == Message::value_) {
         w.write(w.controller, m.port, sizeof m.value, 0, &m.value);
-    else if (w.touch)
+    } else if (m.kind == Message::note_) {
+        struct {
+            LV2_Atom atom;
+            std::uint8_t midi[3];
+        } event { { 3, w.midiEvent },
+                  { static_cast<std::uint8_t>(m.value > 0 ? 0x90 : 0x80), static_cast<std::uint8_t>(m.port),
+                    static_cast<std::uint8_t>(m.value * 127.0f) } };
+        w.write(w.controller, 0 /* the events port */, sizeof(LV2_Atom) + 3, w.eventTransfer, &event);
+    } else if (w.touch) {
         w.touch->touch(w.touch->handle, m.port, m.value != 0);
+    }
 }
 
-void send(Window& w, bool touch, std::size_t param, float value)
+void post(Window& w, const Message& message)
 {
-    const Message message { touch, static_cast<std::uint32_t>(lv2::params) + static_cast<std::uint32_t>(param), value };
 #if defined(__linux__)
     // The page's calls arrive on a thread of their own there. idle() passes them on.
     const std::lock_guard<std::mutex> lock(w.mutex);
@@ -57,6 +71,20 @@ void send(Window& w, bool touch, std::size_t param, float value)
 #else
     tell(w, message);
 #endif
+}
+
+void send(Window& w, bool touch, std::size_t param, float value)
+{
+    post(w, { touch ? Message::touch_ : Message::value_,
+              static_cast<std::uint32_t>(lv2::params) + static_cast<std::uint32_t>(param), value });
+}
+
+void note(Window& w, int key, double velocity)
+{
+    if (!w.midiEvent || key < 0 || key > 127 || !std::isfinite(velocity))
+        return;
+    w.held[static_cast<std::size_t>(key)] = velocity > 0;
+    post(w, { Message::note_, static_cast<std::uint32_t>(key), static_cast<float>(std::clamp(velocity, 0.0, 1.0)) });
 }
 
 std::string call(Window& w, const std::string& op, int id, double value, const std::string& text)
@@ -68,6 +96,10 @@ std::string call(Window& w, const std::string& op, int id, double value, const s
         for (std::size_t i = 0; answer.loaded && i < Params::count; ++i)
             send(w, false, i, w.params.get(i));
         return answer.json;
+    }
+    if (op == "note" && (hafen::manifest::instrument || hafen::manifest::midiIn)) {
+        note(w, id, value);
+        return w.params.json();
     }
     const int i = Params::indexOf(id);
     if (i >= 0) {
@@ -110,13 +142,17 @@ LV2UI_Handle instantiate(const LV2UI_Descriptor*, const char*, const char*, LV2U
         if (o->key == map->map(map->handle, LV2_UI__scaleFactor) && o->type == map->map(map->handle, LV2_ATOM__Float))
             scale = *static_cast<const float*>(o->value);
 #else
-    (void) options, (void) map;
+    (void) options;
 #endif
     const int width = static_cast<int>(hafen::manifest::windowWidth * scale);
     const int height = static_cast<int>(hafen::manifest::windowHeight * scale);
 
     w->write = write;
     w->controller = controller;
+    if (map) {
+        w->midiEvent = map->map(map->handle, LV2_MIDI__MidiEvent);
+        w->eventTransfer = map->map(map->handle, LV2_ATOM__eventTransfer);
+    }
     hafen::ui::Callbacks callbacks;
     callbacks.file = hafen::ui::file;
     callbacks.call = [p = w.get()](const std::string& op, int id, double value, const std::string& text) {
@@ -131,7 +167,14 @@ LV2UI_Handle instantiate(const LV2UI_Descriptor*, const char*, const char*, LV2U
     return w.release();
 }
 
-void cleanup(LV2UI_Handle handle) { delete static_cast<Window*>(handle); }
+void cleanup(LV2UI_Handle handle)
+{
+    Window& w = *static_cast<Window*>(handle);
+    for (std::size_t key = 0; key < w.held.size(); ++key) // nothing may hang
+        if (w.held[key])
+            tell(w, { Message::note_, static_cast<std::uint32_t>(key), 0 });
+    delete &w;
+}
 
 void portEvent(LV2UI_Handle handle, std::uint32_t port, std::uint32_t size, std::uint32_t format, const void* buffer)
 {

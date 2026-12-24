@@ -305,14 +305,24 @@ ui::Callbacks uiCallbacks(const clap_plugin_t* p)
 {
     ui::Callbacks callbacks;
     callbacks.file = ui::file;
-    // What hafen.js asks for: "params" and "state", a change the user made to parameter `id`, or
-    // something about presets.
+    // What hafen.js asks for: "params" and "state", a change the user made to parameter `id`, a
+    // note played in the window, or something about presets.
     callbacks.call = [p](const std::string& op, int id, double value, const std::string& text) -> std::string {
         Plugin& s = self(p);
         if (op == "params")
             return manifest::paramsJson;
         if (op.rfind("preset", 0) == 0)
             return presets::fromPage(p, op, id != 0, text);
+        if (op == "note" && (manifest::instrument || manifest::midiIn)) {
+            s.page.note(id, value); // id is the key, value the velocity
+            s.host->request_process(s.host); // it may be asleep
+            return s.params.json();
+        }
+        if (op == "state") {
+            std::string state = s.params.json();
+            state.pop_back(); // the closing brace
+            return state + ",\"level\":" + s.page.level() + "}";
+        }
         const std::uint16_t type = op == "begin" ? CLAP_EVENT_PARAM_GESTURE_BEGIN
             : op == "set"                        ? CLAP_EVENT_PARAM_VALUE
             : op == "end"                        ? CLAP_EVENT_PARAM_GESTURE_END

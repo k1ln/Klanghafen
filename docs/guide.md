@@ -182,20 +182,12 @@ and WebCLAP cannot save them.
 
 ## The plugin window
 
-The window is the plain HTML page in [ui/](../ui/), shown by the system's own WebView: WebKit on
-macOS, WebView2 on Windows, WebKitGTK on Linux. No browser engine is shipped. The page talks to
-the plugin through [ui/hafen.js](../ui/hafen.js):
-
-    const { name, params } = await hafen.info();   // from plugin.json
-    hafen.set(id, value)                           // change a parameter
-    hafen.begin(id); hafen.end(id);                // around a drag: one gesture in the DAW
-    hafen.onChange((id, value) => ...);            // at the start, and when the DAW changes it
-    await hafen.presets();                         // { factory, user, canSave }
-    hafen.loadPreset(name, user); hafen.savePreset(name); hafen.deletePreset(name);
-
-[ui/index.html](../ui/index.html) shows a control for every parameter. For your own page, put an
-`index.html` into your plugin's `ui/` folder. The files are built into the plugin. Users on Linux need `libwebkit2gtk-4.1-0`; Windows 10 and 11
-normally have WebView2 already.
+The window is a plain HTML page, shown by the system's own WebView: WebKit on macOS, WebView2 on
+Windows, WebKitGTK on Linux. No browser engine is shipped. Without a page of your own you get
+knobs, switches, presets, a level meter and a keyboard. For your own design, put an `index.html`
+into your plugin's `ui/` folder; [ready controls](ui.md) such as `<h-knob param="Cutoff">` need no
+script. The files are built into the plugin. Users on Linux need `libwebkit2gtk-4.1-0`; Windows 10
+and 11 normally have WebView2 already.
 
 ## LV2
 

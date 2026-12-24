@@ -1,0 +1,112 @@
+/* The look of the controls in kit.js. Flat, dark, thin lines. To restyle a plugin, set these
+   variables in its own page; <body class="light"> is the light theme. */
+:root {
+  --bg: #171717;      /* the window */
+  --panel: #1f1f1f;   /* a panel */
+  --panel-2: #262626; /* buttons */
+  --track: #0d0d0d;   /* wells and displays */
+  --line: rgba(255, 255, 255, .07);
+  --line-2: rgba(255, 255, 255, .13);
+  --line-3: rgba(255, 255, 255, .24);
+  --ink: #d7d7d9;     /* text */
+  --ink-2: #9a9b9e;
+  --muted: #67696e;
+  --accent: #c8923a;  /* values */
+  --ok: #5fae7e;
+  --warn: #c75d52;
+  --radius: 3px;
+}
+body.light {
+  --bg: #dfe0e2; --panel: #ececee; --panel-2: #f6f6f7; --track: #cfd0d3;
+  --line: rgba(0, 0, 0, .08); --line-2: rgba(0, 0, 0, .16); --line-3: rgba(0, 0, 0, .3);
+  --ink: #1c1d20; --ink-2: #4a4c50; --muted: #7a7c80; --accent: #a86f14;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; padding: 10px; display: flex; flex-direction: column; gap: 10px;
+  background: var(--bg); color: var(--ink); -webkit-user-select: none; user-select: none;
+  font: 11px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+[hidden] { display: none !important; }
+
+/* ---- layout ---------------------------------------------------------------------------------- */
+header { display: flex; align-items: center; gap: 10px; min-height: 24px; flex-wrap: wrap; }
+h-name { font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--ink-2); flex: 1; }
+h-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+h-panel {
+  display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 12px; padding: 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+}
+h-panel[name]::before {
+  content: attr(name); flex-basis: 100%; font-size: 9px; letter-spacing: 1.1px; text-transform: uppercase;
+  color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 3px;
+}
+h-controls { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 14px 10px; flex: 1; }
+
+/* ---- a control: name, the control itself, its value ------------------------------------------ */
+h-knob, h-slider, h-toggle, h-choice, h-select, h-stepper {
+  display: inline-flex; flex-direction: column; align-items: center; gap: 4px; min-width: 66px;
+}
+.h-label { font-size: 9px; letter-spacing: .4px; color: var(--ink-2); white-space: nowrap; }
+.h-value {
+  font-size: 10px; font-variant-numeric: tabular-nums; background: var(--track); border: 1px solid var(--line-2);
+  border-radius: 2px; padding: 1px 6px; min-width: 54px; text-align: center; white-space: nowrap; cursor: text;
+}
+input.h-value { width: 68px; color: var(--ink); font: inherit; outline: none; border-color: var(--accent); }
+.h-missing { color: var(--warn); border: 1px dashed var(--warn); border-radius: var(--radius); padding: 6px 8px; }
+[tabindex]:focus-visible, button:focus-visible, select:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+
+.h-knob { width: 46px; height: 46px; cursor: ns-resize; touch-action: none; border-radius: 50%; }
+.h-knob .face { fill: var(--track); stroke: var(--line-2); }
+.h-knob .track { fill: none; stroke: var(--line-2); stroke-width: 3; }
+.h-knob .arc { fill: none; stroke: var(--accent); stroke-width: 3; }
+.h-knob .ind { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+
+.h-fader {
+  position: relative; width: 130px; height: 16px; background: var(--track); border: 1px solid var(--line-2);
+  border-radius: 2px; cursor: ew-resize; touch-action: none; overflow: hidden;
+}
+.h-fader i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+h-slider[vertical] .h-fader { width: 18px; height: 108px; cursor: ns-resize; }
+h-slider[vertical] .h-fader i { top: auto; right: 0; }
+
+button, select {
+  appearance: none; -webkit-appearance: none; border: 1px solid var(--line-2); background: var(--panel-2);
+  color: var(--ink-2); font: inherit; font-size: 10px; padding: 4px 10px; border-radius: 2px; cursor: pointer;
+}
+button:hover, select:hover { border-color: var(--line-3); color: var(--ink); }
+button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #111; }
+select { padding-right: 20px; color: var(--ink);
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(-45deg, transparent 50%, var(--ink-2) 50%);
+  background-position: calc(100% - 11px) 50%, calc(100% - 7px) 50%; background-size: 4px 4px; background-repeat: no-repeat; }
+.h-segments { display: inline-flex; }
+.h-segments button { border-radius: 0; margin-left: -1px; }
+.h-segments button:first-child { border-radius: 2px 0 0 2px; margin-left: 0; }
+.h-segments button:last-child { border-radius: 0 2px 2px 0; }
+.h-steps { display: inline-flex; align-items: center; gap: 4px; }
+.h-steps button { width: 20px; padding: 2px 0; }
+
+/* ---- XY pad and envelope ---------------------------------------------------------------------- */
+h-xy, h-adsr { display: inline-flex; flex-direction: column; gap: 4px; }
+.h-pad {
+  position: relative; width: 150px; height: 110px; background: var(--track); border: 1px solid var(--line-2);
+  border-radius: 2px; cursor: crosshair; touch-action: none;
+}
+.h-pad i { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--accent); }
+.h-adsr { width: 200px; height: 90px; background: var(--track); border: 1px solid var(--line-2); border-radius: 2px; touch-action: none; }
+.h-adsr path { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 1.5; }
+.h-adsr circle { fill: var(--accent); cursor: grab; }
+
+/* ---- presets, meter, keyboard ----------------------------------------------------------------- */
+h-presets { display: inline-flex; gap: 4px; align-items: center; }
+h-presets input { width: 100px; background: var(--track); border: 1px solid var(--line-2); color: var(--ink); font: inherit; padding: 3px 6px; border-radius: 2px; }
+h-presets input.bad { border-color: var(--warn); }
+h-meter { display: inline-flex; flex-direction: column; gap: 2px; width: 90px; }
+h-meter i { display: block; height: 5px; background: var(--track); overflow: hidden; }
+h-meter b { display: block; height: 100%; width: 0; background: var(--ok); }
+h-meter b.over { background: var(--warn); }
+h-keyboard { display: flex; position: relative; height: 62px; flex-shrink: 0; touch-action: none; }
+h-keyboard div { flex: 1; background: #cfd0d2; border: 1px solid #222; border-left: 0; cursor: pointer; }
+h-keyboard div:first-child { border-left: 1px solid #222; }
+h-keyboard div.black { position: absolute; top: 0; height: 60%; background: #202022; z-index: 1; border-left: 1px solid #000; }
+h-keyboard div.down { background: var(--accent); }

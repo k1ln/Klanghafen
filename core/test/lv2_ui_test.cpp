@@ -10,6 +10,8 @@
 #include <gtk/gtkx.h>
 #endif
 
+#include <lv2/atom/atom.h>
+#include <lv2/midi/midi.h>
 #include <lv2/ui/ui.h>
 
 #include "lv2_host.h"
@@ -32,6 +34,8 @@ void* parentOf(choc::ui::DesktopWindow& window)
 struct Host {
     std::uint32_t trim = 0;
     std::atomic<int> steps { 0 }; // grab, -6, release
+    std::uint32_t midiEvent = 0;
+    std::atomic<int> notes { 0 }; // on, then off
     int width = 0, height = 0;
 };
 
@@ -60,6 +64,7 @@ int main(int argc, char** argv)
     window.setVisible(true);
 
     Urids urids;
+    host.midiEvent = urids.map.map(urids.map.handle, LV2_MIDI__MidiEvent);
     LV2UI_Resize resize { &host, [](LV2UI_Feature_Handle h, int w, int height) {
         static_cast<Host*>(h)->width = w;
         static_cast<Host*>(h)->height = height;
@@ -79,6 +84,12 @@ int main(int argc, char** argv)
         if (port == s.trim && size == sizeof(float) && format == 0 && *static_cast<const float*>(value) == -6.0f
             && s.steps == 1)
             ++s.steps;
+        const auto* atom = static_cast<const LV2_Atom*>(value); // a note, to the events port
+        if (port == 0 && format != 0 && size == sizeof(LV2_Atom) + 3 && atom->type == s.midiEvent) {
+            const auto* midi = reinterpret_cast<const std::uint8_t*>(atom + 1);
+            if (midi[1] == 60 && midi[0] == (s.notes == 0 ? 0x90 : 0x80) && midi[2] == (s.notes == 0 ? 127 : 0))
+                ++s.notes;
+        }
     };
 
     LV2UI_Widget widget = nullptr;
@@ -95,12 +106,13 @@ int main(int argc, char** argv)
     int ticks = 0;
     choc::messageloop::Timer timer(50, [&] {
         idle->idle(handle);
-        if (host.steps == 3 || ++ticks > 1200)
+        if ((host.steps == 3 && host.notes == 2) || ++ticks > 1200)
             choc::messageloop::stop();
         return true;
     });
     choc::messageloop::run();
     check(host.steps == 3, "the page hears a port value and writes one back, as one gesture");
+    check(host.notes == 2, "a note played in the page reaches the events port");
     descriptor->cleanup(handle);
     return failures;
 }

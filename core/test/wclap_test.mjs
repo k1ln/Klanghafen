@@ -234,6 +234,16 @@ if (kind === 'gain') {
     check(plugin.run(20, 0, [noteEvent(true, 69)]) > 0.01, 'sounds on note on');
     plugin.run(1000, 0, [noteEvent(false, 69)]);
     check(plugin.run(4) < 1e-4, 'silent after note off');
+    // The page's own keys and its level meter.
+    const level = () => (post('8 state 0 0'), JSON.parse(sent.at(-1).slice(2)).level);
+    level(); // forget what was played so far
+    post('9 note 69 0.8');
+    const peak = plugin.run(20);
+    check(peak > 0.01 && Math.abs(level()[0] - peak) < 0.01 * peak + 1e-3, `a key of the page sounds and shows: ${peak.toFixed(3)}`);
+    post('10 note 69 0');
+    plugin.run(1000);
+    level();
+    check(plugin.run(4) < 1e-4 && level()[0] < 1e-3, 'and stops when the page lets it go');
 } else {
     const peak = plugin.run(100);
     check(Number.isFinite(peak), `processes, peak ${peak.toFixed(4)}`);

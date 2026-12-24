@@ -90,9 +90,15 @@ function listen() {
 }
 
 const recent = new Float32Array(4096);
+function peak() {
+    outputTap?.getFloatTimeDomainData(recent);
+    return recent.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+}
+// For hafen.onLevel in the plugin's page; the scope's signal is mixed, so both sides are the same.
+const peaks = () => { const p = peak(); return [p, p]; };
+
 function level() {
-    outputTap.getFloatTimeDomainData(recent);
-    const db = 20 * Math.log10(recent.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0));
+    const db = 20 * Math.log10(peak());
     $('meter').value = Math.max(db, -60);
     $('peak').textContent = `${Number.isFinite(db) ? db.toFixed(1) : '-inf'} dB`;
 }
@@ -179,6 +185,7 @@ window.addEventListener('message', async ({ source: from, origin, data }) => {
         node?.port.postMessage({ param, value });
     };
     if (op === 'set' && values.has(Number(param))) set(Number(param), Number(value));
+    if (op === 'note' && plugin.type === 'instrument') note(Number(param), Number(value) > 0, Number(value));
     // Factory presets only: the preview saves none.
     const factory = plugin.presets ?? [];
     const preset = op === 'preset-load' && factory.find(p => p.name === words.join(' '));
@@ -191,7 +198,7 @@ window.addEventListener('message', async ({ source: from, origin, data }) => {
         ? { name: plugin.name, instrument: plugin.type === 'instrument', params: plugin.params }
         : op.startsWith('preset')
             ? { factory: factory.map(p => p.name), user: [], canSave: false, ok: true }
-            : { values: plugin.params.map(p => values.get(p.id)) };
+            : { values: plugin.params.map(p => values.get(p.id)), level: op === 'state' ? peaks() : undefined };
     from.postMessage(new TextEncoder().encode(`${id} ${JSON.stringify(result)}`).buffer, origin);
 });
 

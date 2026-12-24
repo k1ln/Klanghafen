@@ -1,11 +1,17 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <title>Probe</title>
+<link rel="stylesheet" href="kit.css">
 <script src="hafen.js"></script>
+<script src="kit.js"></script>
 <p>Hafen Probe, the test plugin.</p>
+<h-knob param="Trim"></h-knob>
 <script>
-  // For lv2_ui_test: answers a Trim of -3 with -6, as one gesture.
-  hafen.onChange((id, value) => {
-    if (id === 1 && value === -3) { hafen.begin(1); hafen.set(1, -6); hafen.end(1); }
-  });
+  // For lv2_ui_test: answers a Trim of -3 with a note, and -6 as one gesture. Only once the
+  // kit's knob is there, so that the test also says kit.js works in this system's WebView.
+  const answer = () => {
+    if (!document.querySelector('h-knob svg')) return setTimeout(answer, 30);
+    hafen.note(60, 1); hafen.note(60, 0); hafen.begin(1); hafen.set(1, -6); hafen.end(1);
+  };
+  hafen.onChange((id, value) => { if (id === 1 && value === -3) answer(); });
 </script>

@@ -23,6 +23,8 @@
 - [x] `hafen check`: errors with file and line in all nine languages
 - [x] A sound library (oscillators, filters, effects, reverbs, instruments) for eight languages,
       each matching the C version; Faust uses its own. Checked by measurements, not by ear
+- [x] Ready controls for the window, with keys and a level meter (all tried in Chrome; knob and
+      notes tested in the macOS WebView; not yet tried in a DAW)
 - [ ] A drag-and-drop window designer
 - [x] MIT license
 

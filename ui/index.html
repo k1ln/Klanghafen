@@ -4,102 +4,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plugin</title>
 <!-- One control per parameter of plugin.json. For a page of your own, put an index.html into
-     your plugin's ui/ folder; it replaces this one and uses the same hafen.js. -->
-<style>
-  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; justify-content: center;
-         gap: 14px; padding: 16px 24px; box-sizing: border-box; background: #16202a; color: #e8eef4;
-         font: 14px system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
-  h1 { margin: 0 0 4px; text-align: center; font-size: 1.05rem; letter-spacing: 0.08em; text-transform: uppercase; }
-  label { display: grid; grid-template-columns: 6.5em 1fr 5.5em; align-items: center; gap: 12px; }
-  input, select { width: 100%; accent-color: #5cc8ff; }
-  output { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  #presets { display: flex; gap: 8px; }
-  #presets[hidden], #presets [hidden] { display: none; }
-  #presets select, #presets input { flex: 1; min-width: 0; }
-  #presets button { white-space: nowrap; }
-</style>
-<h1 id="name"></h1>
-<div id="presets" hidden>
-  <select id="preset"></select>
-  <input id="preset-name" value="My preset" spellcheck="false">
-  <button id="preset-save">Save</button>
-  <button id="preset-delete" hidden>Delete</button>
-</div>
-<main id="controls" style="display: contents"></main>
+     your plugin's ui/ folder; it replaces this one. docs/ui.md lists the controls it can use. -->
+<link rel="stylesheet" href="kit.css">
 <script src="hafen.js"></script>
-<script>
-  // Double click on a slider sets it back to its default.
-  hafen.info().then(({ name, params }) => {
-    document.title = document.getElementById('name').textContent = name;
-    const shows = new Map();
-
-    for (const p of params) {
-      const row = document.createElement('label'), text = document.createElement('output');
-      const control = document.createElement(p.labels ? 'select' : 'input');
-      if (p.labels) {
-        control.append(...p.labels.map((label, i) => new Option(label, i)));
-        control.addEventListener('change', () => {
-          hafen.begin(p.id); hafen.set(p.id, Number(control.value)); hafen.end(p.id);
-        });
-      } else {
-        Object.assign(control, { type: 'range', min: p.min, max: p.max, step: p.steps ? 1 : (p.max - p.min) / 1000 });
-        let dragging = false;
-        control.addEventListener('input', () => {
-          if (!dragging) { dragging = true; hafen.begin(p.id); }
-          hafen.set(p.id, Number(control.value));
-          show(Number(control.value));
-        });
-        control.addEventListener('change', () => { dragging = false; hafen.end(p.id); });
-        control.addEventListener('dblclick', () => {
-          hafen.begin(p.id); hafen.set(p.id, p.default); hafen.end(p.id); show(p.default);
-        });
-      }
-      const digits = p.steps || p.max - p.min >= 100 ? 0 : p.max - p.min >= 10 ? 1 : 2;
-      const show = value => {
-        control.value = value;
-        text.textContent = p.labels ? '' : `${value.toFixed(digits)} ${p.unit ?? ''}`;
-      };
-      shows.set(p.id, show);
-      row.append(p.name, control, text);
-      document.getElementById('controls').append(row);
-    }
-    hafen.onChange((id, value) => shows.get(id)?.(value));
-  });
-
-  // Factory presets come from plugin.json; "Yours" are saved by this window.
-  const list = document.getElementById('preset'), field = document.getElementById('preset-name');
-  const saveButton = document.getElementById('preset-save'), remove = document.getElementById('preset-delete');
-  const selected = () => ({ user: list.value[0] === 'u', name: list.value.slice(2) });
-
-  function fill({ factory, user, canSave }, select = '') {
-    list.replaceChildren(new Option('Presets', ''));
-    for (const [title, names, kind] of [['Factory', factory, 'f'], ['Yours', user, 'u']]) {
-      if (!names.length) continue;
-      const group = document.createElement('optgroup');
-      group.label = title;
-      group.append(...names.map(name => new Option(name, `${kind}:${name}`)));
-      list.append(group);
-    }
-    list.value = select;
-    field.hidden = saveButton.hidden = !canSave;
-    remove.hidden = !select.startsWith('u:');
-    document.getElementById('presets').hidden = !canSave && !factory.length;
-  }
-
-  list.addEventListener('change', async () => {
-    remove.hidden = !selected().user;
-    if (!list.value) return;
-    const { user, name } = selected();
-    if (user) field.value = name;
-    await hafen.loadPreset(name, user);
-  });
-  saveButton.addEventListener('click', async () => {
-    const name = field.value.trim();
-    const result = await hafen.savePreset(name);
-    fill(result, result.ok ? `u:${name}` : '');
-    field.style.outline = result.ok ? '' : '2px solid #ff6b6b'; // a name that cannot be a file
-  });
-  remove.addEventListener('click', async () => fill(await hafen.deletePreset(selected().name)));
-  hafen.presets().then(result => fill(result));
-</script>
+<script src="kit.js"></script>
+<body>
+  <header>
+    <h-name></h-name>
+    <h-meter></h-meter>
+    <h-presets></h-presets>
+  </header>
+  <h-controls></h-controls>
+  <h-keyboard></h-keyboard>
+</body>
 </html>

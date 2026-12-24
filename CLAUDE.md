@@ -44,7 +44,7 @@ Do not run `hafen dev` or `edit` to test: they run until stopped.
 | tools/manifest.py | Reads plugin.json; writes the C++ header and the CMake values |
 | core/host/ | clap_plugin.cpp (lifecycle, parameters, state), process.cpp (events, audio), ports.cpp (buses) |
 | core/host/engine*.cpp | Runs the module: Wasmtime, compiled in (WebCLAP), and native code for tests |
-| ui/ | The default plugin window: plain HTML. hafen.js is the only link to the plugin |
+| ui/ | The default plugin window: plain HTML. hafen.js is the only link to the plugin; kit.js has ready controls (docs/ui.md) |
 | core/ui/ | The WebView per system (editor_linux.cpp runs it in a helper process), and the page files |
 | core/lv2/ | LV2: a small CLAP host around the plugin (plugin.cpp) and its window (ui.cpp) |
 | tools/lv2.py | Writes LV2's description files; the port numbers come from tools/manifest.py |

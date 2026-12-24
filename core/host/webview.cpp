@@ -75,7 +75,7 @@ bool preferredApi(const clap_plugin_t*, const char** api, bool* floating)
     return true;
 }
 bool create(const clap_plugin_t* p, const char* api, bool floating) { return isApiSupported(p, api, floating); }
-void destroy(const clap_plugin_t*) {}
+void destroy(const clap_plugin_t* p) { self(p).page.releaseAll(); }
 bool setScale(const clap_plugin_t*, double) { return false; } // sizes are logical
 bool size(const clap_plugin_t*, uint32_t* w, uint32_t* h)
 {

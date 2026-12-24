@@ -4,7 +4,9 @@
 //   await hafen.info()              { name, instrument, params } from plugin.json
 //   hafen.set(id, value)            change the parameter with this id
 //   hafen.begin(id), hafen.end(id)  around a drag, so the DAW records one gesture
-//   hafen.onChange((id, value) => ...)  called at the start and when the DAW changes a value
+//   hafen.onChange((id, value) => ...)  called at the start and when a value changes
+//   hafen.note(key, velocity)       an instrument plays MIDI key 0..127; velocity 0 lets it go
+//   hafen.onLevel(([left, right]) => ...)  the output's peak, about 30 times a second (not in LV2)
 //   await hafen.presets()   { factory: [names], user: [names], canSave }
 //   await hafen.loadPreset(name, user), hafen.savePreset(name), hafen.deletePreset(name)
 //                           user presets; each answers like presets(), plus ok
@@ -41,14 +43,15 @@
         });
     }
 
-    const listeners = [], shown = new Map(), held = new Set();
+    const listeners = [], levels = [], shown = new Map(), held = new Set();
     const info = call('params');
     let stamp, polls = 0;
 
     async function poll() {
         try {
             const { params } = await info;
-            const { values } = await call('state'); // in the order of params
+            const { values, level } = await call('state'); // values in the order of params
+            if (level) for (const listener of levels) listener(level);
             values.forEach((value, index) => {
                 const id = params[index]?.id;
                 if (id === undefined || value === shown.get(id) || held.has(id)) return;
@@ -69,7 +72,14 @@
         // A listener added later hears the current values too.
         onChange(listener) { listeners.push(listener); shown.forEach((value, id) => listener(id, value)); },
         begin(id) { held.add(id); call('begin', id); },
-        set(id, value) { shown.set(id, value); call('set', id, value); },
+        set(id, value) {
+            call('set', id, value);
+            if (shown.get(id) === value) return; // also ends a listener that sets what it hears
+            shown.set(id, value);
+            for (const listener of listeners) listener(id, value); // another control of the same parameter
+        },
+        note: (key, velocity = 0.8) => { call('note', key, velocity); },
+        onLevel: listener => { levels.push(listener); },
         end(id) { held.delete(id); call('end', id); },
         presets: () => call('presets'),
         loadPreset: (name, user = false) => call('preset-load', user ? 1 : 0, 0, name),

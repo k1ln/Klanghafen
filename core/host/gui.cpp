@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-#include "plugin_manifest.h" // generated
+#include "plugin.h"
 
 namespace hafen {
 namespace {
@@ -34,7 +34,11 @@ bool create(const clap_plugin_t* p, const char* api, bool floating)
     guiOf(p).editor = ui::Editor::create(uiCallbacks(p));
     return guiOf(p).editor != nullptr;
 }
-void destroy(const clap_plugin_t* p) { guiOf(p).editor.reset(); }
+void destroy(const clap_plugin_t* p)
+{
+    self(p).page.releaseAll();
+    guiOf(p).editor.reset();
+}
 
 // macOS sizes are in points and the system scales; elsewhere they are pixels.
 bool setScale(const clap_plugin_t* p, double scale)
