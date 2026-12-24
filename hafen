@@ -3,11 +3,14 @@
 
     ./hafen new my-synth --language zig --type synth
     ./hafen dev my-synth          (Windows: python hafen ...)
+    ./hafen sign my-synth         (macOS only)
 
 new   starts a plugin in plugins/, as a copy of one of the starters in languages/.
 dev   takes a plugin folder, or the name of one in plugins/ or examples/ (or "rust", "rust/synth"
       for a starter). Builds a development plugin, then rebuilds its wasm whenever a source file
       changes. A DAW and the browser preview pick up each new build while they run.
+sign  builds plugins for release, signs them with your Developer ID, has Apple notarize them and
+      writes one .zip per plugin into build-release/dist/.
 """
 import argparse
 import hashlib
@@ -28,6 +31,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import manifest  # noqa: E402  (tools/manifest.py: reads plugin.json)
 
 BUILD = ROOT / "build-dev"  # apart from build/, so a release never contains the reloader
+RELEASE = ROOT / "build-release"  # only what "hafen sign" hands out
 EXE = ".exe" if os.name == "nt" else ""
 
 
@@ -48,15 +52,17 @@ def build(*targets):
                  "--target", *targets)
 
 
+def downloaded():
+    """Arguments that reuse the SDKs a normal build already downloaded."""
+    sources = {name: ROOT / "build" / "_deps" / f"{name}-src"
+               for name in ("clap", "choc", "vst3sdk", "audiounitsdk", "clap_wrapper")}
+    return [f"-DFETCHCONTENT_SOURCE_DIR_{name.upper()}={source.as_posix()}"
+            for name, source in sources.items() if source.is_dir()]
+
+
 def configure(folder, language):
-    args = ["-S", ROOT, "-B", BUILD, "-DHAFEN_DEV=ON", f"-DHAFEN_LANGUAGES={language}",
-            f"-DHAFEN_PLUGINS={folder.as_posix()}"]
-    # Reuse the SDKs a normal build already downloaded.
-    for name in ("clap", "choc", "vst3sdk", "audiounitsdk", "clap_wrapper"):
-        source = ROOT / "build" / "_deps" / f"{name}-src"
-        if source.is_dir():
-            args.append(f"-DFETCHCONTENT_SOURCE_DIR_{name.upper()}={source.as_posix()}")
-    return cmake(*args)
+    return cmake("-S", ROOT, "-B", BUILD, "-DHAFEN_DEV=ON", f"-DHAFEN_LANGUAGES={language}",
+                 f"-DHAFEN_PLUGINS={folder.as_posix()}", *downloaded())
 
 
 def publish(name):
@@ -300,6 +306,79 @@ def dev(options):
             say("build failed, the previous version keeps playing")
 
 
+def run(*command):
+    """Runs a tool, shows what it says, and stops if it fails."""
+    result = subprocess.run([str(c) for c in command], capture_output=True, text=True, errors="replace")
+    if result.returncode:
+        sys.exit(f"hafen: {command[0]} failed:\n{result.stdout}{result.stderr}")
+    return result.stdout + result.stderr
+
+
+def signing_identity():
+    found = re.findall(r'"(Developer ID Application: [^"]+)"',
+                       run("security", "find-identity", "-v", "-p", "codesigning"))
+    if len(set(found)) != 1:
+        sys.exit("hafen: name the certificate with --identity. Developer ID Application certificates "
+                 f"in your keychain: {sorted(set(found)) or 'none'}")
+    return found[0]
+
+
+def sign(options):
+    if sys.platform != "darwin":
+        sys.exit("hafen: signing runs on a Mac")
+    identity = options.identity or signing_identity()
+    folders = [find_plugin(name) for name in options.plugins]
+    plugins = [manifest.load(folder) for folder in folders]
+    version = re.search(r"project\(Klanghafen VERSION ([\d.]+)", (ROOT / "CMakeLists.txt").read_text()).group(1)
+
+    say("building for release (the first time takes a few minutes)")
+    languages = ";".join(sorted({plugin["language"] for plugin in plugins}))
+    targets = [f"{plugin['file']}_{kind}" for plugin in plugins
+               for kind in ("clap", "vst3", "auv2", "auv2_plist")]
+    if not (cmake("-S", ROOT, "-B", RELEASE, "-DCMAKE_BUILD_TYPE=Release", f"-DHAFEN_LANGUAGES={languages}",
+                  f"-DHAFEN_PLUGINS={';'.join(f.as_posix() for f in folders)}",
+                  "-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0", "-DHAFEN_WCLAP=OFF", *downloaded())
+            and cmake("--build", RELEASE, "--parallel", os.cpu_count() or 4, "--target", *targets)):
+        sys.exit("hafen: the build failed")
+
+    dist = RELEASE / "dist"
+    shutil.rmtree(dist, ignore_errors=True)
+    bundles = {}  # file name of a plugin -> its signed copies
+    for plugin in plugins:
+        for ending in ("clap", "vst3", "component"):
+            name = f"{plugin['file']}.{ending}"
+            copy = dist / plugin["file"] / name
+            shutil.copytree(RELEASE / "plugins" / name, copy, symlinks=True)
+            # The hardened runtime and a timestamp: Apple notarizes nothing without them.
+            run("codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", copy)
+            run("codesign", "--verify", "--deep", "--strict", copy)
+            bundles.setdefault(plugin["file"], []).append(copy)
+    say(f"signed {', '.join(bundles)} as {identity}")
+
+    if options.no_notarize:
+        say(f"not notarized: other Macs will refuse these. They are in {dist}")
+        return
+    upload = RELEASE / "notarize.zip"
+    upload.unlink(missing_ok=True)
+    run("ditto", "-c", "-k", "--keepParent", dist, upload)
+    say(f"uploading to Apple with the keychain profile '{options.profile}', then waiting for the answer")
+    answer = run("xcrun", "notarytool", "submit", upload, "--keychain-profile", options.profile,
+                 "--wait", "--output-format", "json")
+    result = json.loads(answer[answer.index("{"):answer.rindex("}") + 1])
+    if result.get("status") != "Accepted":
+        sys.exit(f"hafen: Apple did not accept the upload ({result.get('status')}). Ask why with:\n"
+                 f"  xcrun notarytool log {result.get('id')} --keychain-profile {options.profile}")
+    upload.unlink()
+
+    for file, copies in bundles.items():
+        for copy in copies:
+            run("xcrun", "stapler", "staple", copy)  # so it also opens without a network
+            run("xcrun", "stapler", "validate", copy)
+        package = dist / f"{file}-{version}-macos.zip"
+        run("ditto", "-c", "-k", dist / file, package)
+        say(f"ready: {package.relative_to(ROOT)}")
+
+
 def main():
     parser = argparse.ArgumentParser(prog="hafen", description="Klanghafen developer command")
     commands = parser.add_subparsers(required=True)
@@ -318,6 +397,14 @@ def main():
     command.add_argument("--port", type=int, default=8321, help="browser preview port (default 8321)")
     command.add_argument("--once", action="store_true", help="build and exit, without installing or watching")
     command.set_defaults(run=dev)
+    command = commands.add_parser("sign", help="macOS: build, sign and notarize plugins for release")
+    command.add_argument("plugins", nargs="+", metavar="plugin", help="as for dev; several may be given")
+    command.add_argument("--profile", default=os.environ.get("HAFEN_NOTARY_PROFILE", "hafen"),
+                         help="keychain profile made with 'xcrun notarytool store-credentials' "
+                              "(default: $HAFEN_NOTARY_PROFILE, else 'hafen')")
+    command.add_argument("--identity", help="certificate to sign with (default: the only Developer ID)")
+    command.add_argument("--no-notarize", action="store_true", help="only sign, upload nothing")
+    command.set_defaults(run=sign)
     options = parser.parse_args()
     try:
         options.run(options)

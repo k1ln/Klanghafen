@@ -137,6 +137,20 @@ with the same page and `.wasm`, a sidechain signal and a keyboard. It is not a W
 - Development plugins live in `build-dev/`. Never ship them: they load whatever is in
   `build-dev/live/`.
 
+## Sign for macOS
+
+    ./hafen sign my-synth --profile <keychain profile>
+
+Builds the plugin for release, signs it with your Developer ID, has Apple notarize it and writes
+`build-release/dist/<file>-<version>-macos.zip` with the CLAP, VST3 and Audio Unit. Several
+plugins may be named at once. Once per Mac, store the notarizing login in your keychain:
+
+    xcrun notarytool store-credentials hafen --apple-id <you> --team-id <team> --password <app password>
+
+With the profile name `hafen` you can leave `--profile` out. `--no-notarize` only signs.
+
+The plugins run on macOS 11 or newer, on Apple silicon only. Standalone apps are not signed yet.
+
 ## Status
 
 - [x] Gain, sidechain compressor and synth in all nine languages, each type passing one test
@@ -149,7 +163,9 @@ with the same page and `.wasm`, a sidechain signal and a keyboard. It is not a W
 - [x] Hot reload in the DAW and a browser preview (tried in REAPER and Chrome on macOS)
 - [x] Plugin window in plain HTML (tried in REAPER on macOS)
 - [x] WebCLAP (tried in the WebCLAP browser host in Chrome on macOS)
-- [ ] Signing, LV2, AUv3, AAX
+- [x] macOS signing and notarizing (synth and compressor accepted by Apple; the signed copies
+      render in REAPER and pass `auval`)
+- [ ] Windows signing, LV2, AUv3, AAX
 - [x] MIT license
 
 ## Known limits

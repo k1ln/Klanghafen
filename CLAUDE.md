@@ -13,6 +13,7 @@ The UI is plain HTML in the system WebView (ui/).
     cmake --build build --target bench     # CPU cost, runs one at a time
     ./hafen new my-synth -l zig -t synth   # a new plugin in plugins/, from a starter
     ./hafen dev my-synth                   # hot reload: DAW and browser preview, until Ctrl+C
+    ./hafen sign my-synth                  # macOS: signed, notarized zip in build-release/dist
 
 `-DHAFEN_LANGUAGES="c;rust"` builds only those, if a compiler is missing.
 `-DHAFEN_PLUGINS="examples/synth"` builds only that plugin.
@@ -36,7 +37,7 @@ Audio Units are validated with `auval` after copying the .component into
 | core/host/webview.cpp | The window of a WebCLAP: the host shows the page |
 | tools/wclap.py | Builds a WebCLAP: wasm2c on the .wasm, then core/host compiled to wasm with zig |
 | core/host/reload.h | Hot reload, only in `HAFEN_DEV=ON` builds (build-dev/) |
-| hafen | The developer command (`dev`): build, watch, publish, preview server |
+| hafen | The developer command (`new`, `dev`, `sign`): build, watch, preview server, release |
 | web/preview/ | Browser preview: the .wasm in an AudioWorklet. Plain HTML and JS |
 | core/test/ | plugin_test.cpp: a small CLAP host; wclap_test.mjs: a small WebCLAP host; template_test.cpp: the starters; dsp, reload, window |
 | docs/formats.md | What VST3 and Audio Unit cannot do here |
