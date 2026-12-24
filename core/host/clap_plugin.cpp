@@ -1,6 +1,7 @@
 // A CLAP effect around one DSP module. Milestone 0: one hard-coded parameter.
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -16,14 +17,18 @@
 #include "dsp_wasm.h" // generated: the plugin's audio code
 #include "engine.h"
 #include "entry.h"
+#include "files.h"
+#include "gui.h"
+#include "params.h"
 #ifdef HAFEN_DEV_WASM
 #include "reload.h"
 #endif
 
 namespace {
 
-constexpr clap_id gainId = 1;
-constexpr double gainMin = -60.0, gainMax = 12.0, gainDefault = 0.0;
+using hafen::Params;
+constexpr clap_id gainId = Params::gainId;
+constexpr double gainMin = Params::gainMin, gainMax = Params::gainMax, gainDefault = Params::gainDefault;
 
 struct Plugin {
     clap_plugin_t clap {};
@@ -32,7 +37,8 @@ struct Plugin {
 #ifdef HAFEN_DEV_WASM
     std::unique_ptr<hafen::Reloader> reloader; // development builds: replaces the engine
 #endif
-    std::atomic<float> gain { static_cast<float>(gainDefault) };
+    Params params;
+    hafen::Gui gui;
     float sent = 0; // what the engine has; audio thread
     bool failed = false;
 };
@@ -45,7 +51,7 @@ void readEvent(Plugin& p, const clap_event_header_t* e)
         return;
     const auto* v = reinterpret_cast<const clap_event_param_value_t*>(e);
     if (v->param_id == gainId)
-        p.gain.store(static_cast<float>(std::clamp(v->value, gainMin, gainMax)));
+        p.params.set(v->value);
 }
 
 // --- audio ports: one stereo in, one stereo out
@@ -84,7 +90,7 @@ bool paramValue(const clap_plugin_t* p, clap_id id, double* out)
 {
     if (id != gainId)
         return false;
-    *out = self(p).gain.load();
+    *out = self(p).params.gain.load();
     return true;
 }
 bool paramText(const clap_plugin_t*, clap_id, double value, char* out, uint32_t size)
@@ -96,12 +102,13 @@ bool paramFromText(const clap_plugin_t*, clap_id, const char* text, double* out)
 {
     return std::sscanf(text, "%lf", out) == 1;
 }
-void paramFlush(const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t*)
+void paramFlush(const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t* out)
 {
+    self(p).params.toHost(out);
     for (uint32_t i = 0; i < in->size(in); ++i)
         readEvent(self(p), in->get(in, i));
 }
-const clap_plugin_params_t params { paramCount, paramInfo, paramValue, paramText, paramFromText, paramFlush };
+const clap_plugin_params_t paramsExtension { paramCount, paramInfo, paramValue, paramText, paramFromText, paramFlush };
 
 // --- state
 struct State {
@@ -136,7 +143,7 @@ bool readAll(const clap_istream_t* stream, void* data, size_t size)
 bool stateSave(const clap_plugin_t* p, const clap_ostream_t* stream)
 {
     State saved;
-    saved.gain = self(p).gain.load();
+    saved.gain = self(p).params.gain.load();
     return writeAll(stream, &saved, sizeof saved);
 }
 bool stateLoad(const clap_plugin_t* p, const clap_istream_t* stream)
@@ -146,7 +153,7 @@ bool stateLoad(const clap_plugin_t* p, const clap_istream_t* stream)
         || !(loaded.gain >= gainMin && loaded.gain <= gainMax))
         return false;
     Plugin& s = self(p);
-    s.gain.store(loaded.gain);
+    s.params.set(loaded.gain);
     // Tell the host that parameter values changed.
     if (const auto* host = static_cast<const clap_host_params_t*>(s.host->get_extension(s.host, CLAP_EXT_PARAMS)))
         host->rescan(s.host, CLAP_PARAM_RESCAN_VALUES);
@@ -172,7 +179,7 @@ bool activate(const clap_plugin_t* p, double sampleRate, uint32_t, uint32_t)
         if (!s.engine || !s.engine->prepare(rate))
             return false;
     }
-    s.sent = s.gain.load();
+    s.sent = s.params.gain.load();
     s.failed = false;
     return s.engine->setParam(0, s.sent);
 }
@@ -205,6 +212,7 @@ clap_process_status process(const clap_plugin_t* p, const clap_process_t* data)
 {
     const FlushDenormals flushDenormals;
     Plugin& s = self(p);
+    s.params.toHost(data->out_events);
     if (data->audio_inputs_count < 1 || data->audio_outputs_count < 1)
         return CLAP_PROCESS_CONTINUE;
     const auto& in = data->audio_inputs[0];
@@ -234,7 +242,7 @@ clap_process_status process(const clap_plugin_t* p, const clap_process_t* data)
         if (next < count)
             end = std::min(end, events->get(events, next)->time);
 
-        const float gain = s.gain.load();
+        const float gain = s.params.gain.load();
         if (!s.failed && gain != s.sent)
             s.failed = !s.engine->setParam(0, s.sent = gain);
         if (!s.failed)
@@ -250,8 +258,9 @@ clap_process_status process(const clap_plugin_t* p, const clap_process_t* data)
 const void* extension(const clap_plugin_t*, const char* id)
 {
     if (!std::strcmp(id, CLAP_EXT_AUDIO_PORTS)) return &audioPorts;
-    if (!std::strcmp(id, CLAP_EXT_PARAMS)) return &params;
+    if (!std::strcmp(id, CLAP_EXT_PARAMS)) return &paramsExtension;
     if (!std::strcmp(id, CLAP_EXT_STATE)) return &state;
+    if (!std::strcmp(id, CLAP_EXT_GUI)) return &hafen::guiExtension;
     return nullptr;
 }
 void onMainThread(const clap_plugin_t*) {}
@@ -281,6 +290,34 @@ const clap_plugin_t* create(const clap_plugin_factory_t*, const clap_host_t* hos
 const clap_plugin_factory_t factory { pluginCount, pluginDescriptor, create };
 
 } // namespace
+
+namespace hafen {
+
+Gui& guiOf(const clap_plugin_t* p) { return self(p).gui; }
+
+ui::Callbacks uiCallbacks(const clap_plugin_t* p)
+{
+    ui::Callbacks callbacks;
+    callbacks.file = ui::file;
+    // What hafen.js asks for: "state", or a change the user made: "begin", "set", "end".
+    callbacks.call = [p](const std::string& op, int index, double value) {
+        Plugin& s = self(p);
+        const std::uint16_t type = op == "begin" ? CLAP_EVENT_PARAM_GESTURE_BEGIN
+            : op == "set"                        ? CLAP_EVENT_PARAM_VALUE
+            : op == "end"                        ? CLAP_EVENT_PARAM_GESTURE_END
+                                                 : 0;
+        if (type && index == 0 && std::isfinite(value)) {
+            s.params.fromUi(type, value);
+            // Ask the host to collect it, also while audio is not running.
+            if (const auto* host = static_cast<const clap_host_params_t*>(s.host->get_extension(s.host, CLAP_EXT_PARAMS)))
+                host->request_flush(s.host);
+        }
+        return s.params.json();
+    };
+    return callbacks;
+}
+
+} // namespace hafen
 
 bool hafenEntryInit(const char*) { return true; }
 void hafenEntryDeinit() {}

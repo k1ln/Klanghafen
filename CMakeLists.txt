@@ -34,5 +34,6 @@ set(SMTG_USE_STATIC_CRT ON CACHE BOOL "" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include(cmake/Sdks.cmake)
+include(cmake/Ui.cmake)
 include(cmake/Plugin.cmake)
 include(cmake/Dsp.cmake)

@@ -6,6 +6,12 @@ FetchContent_Declare(clap
     GIT_REPOSITORY https://github.com/free-audio/clap.git GIT_TAG 1.2.11 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(clap)
 
+# CHOC (ISC license): the system WebView on each platform. Headers only.
+FetchContent_Declare(choc
+    GIT_REPOSITORY https://github.com/Tracktion/choc.git GIT_TAG 80dac825ed75fc0d44dfe5cf79439f7b5344cbb4
+    SOURCE_SUBDIR none)
+FetchContent_MakeAvailable(choc)
+
 # VST3 SDK, including Steinberg's validator. The version clap-wrapper is written against:
 # 3.8.1 does not compile with it.
 set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)
@@ -40,3 +46,17 @@ set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES ON CACHE BOOL "")
 FetchContent_Declare(clap_wrapper
     GIT_REPOSITORY https://github.com/free-audio/clap-wrapper.git GIT_TAG v0.18.0 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(clap_wrapper)
+
+# clap-wrapper 0.18.0 tells a VST3 host about a change made in the plugin's window, but does not
+# store it in the parameter, so the host reads the old value back. Add the missing line.
+set(_file ${clap_wrapper_SOURCE_DIR}/src/wrapasvst3.cpp)
+file(READ ${_file} _source)
+if(NOT _source MATCHES "hafen: hosts read it back")
+    set(_call "        performEdit(param->getInfo().id, param->asVst3Value(v));")
+    string(REPLACE "${_call}" "        param->setNormalized(param->asVst3Value(v)); // hafen: hosts read it back\n${_call}"
+        _patched "${_source}")
+    if(_patched STREQUAL _source)
+        message(FATAL_ERROR "hafen: the clap-wrapper fix no longer applies, check cmake/Sdks.cmake")
+    endif()
+    file(WRITE ${_file} "${_patched}")
+endif()

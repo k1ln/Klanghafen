@@ -54,11 +54,12 @@ function(hafen_add_plugin target)
         COMMAND ${CMAKE_COMMAND} -DIN=${ARG_WASM} -DOUT=${gen}/dsp_wasm.h -P ${HAFEN_ROOT}/cmake/Embed.cmake
         DEPENDS ${ARG_WASM} ${HAFEN_ROOT}/cmake/Embed.cmake VERBATIM)
 
-    add_library(${target}_impl STATIC ${HAFEN_ROOT}/core/host/clap_plugin.cpp ${gen}/dsp_wasm.h)
+    add_library(${target}_impl STATIC ${HAFEN_ROOT}/core/host/clap_plugin.cpp ${HAFEN_ROOT}/core/host/gui.cpp
+        ${gen}/dsp_wasm.h)
     add_dependencies(${target}_impl ${ARG_WASM_TARGET})
     target_include_directories(${target}_impl PRIVATE ${gen})
     target_compile_definitions(${target}_impl PRIVATE HAFEN_PLUGIN_ID="${ARG_ID}" HAFEN_PLUGIN_NAME="${ARG_NAME}")
-    target_link_libraries(${target}_impl PUBLIC hafen_host clap)
+    target_link_libraries(${target}_impl PUBLIC hafen_host hafen_ui clap)
     if(HAFEN_DEV)
         cmake_path(GET ARG_WASM FILENAME live)
         target_compile_definitions(${target}_impl PRIVATE HAFEN_DEV_WASM="${CMAKE_BINARY_DIR}/live/${live}")

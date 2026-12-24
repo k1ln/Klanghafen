@@ -2,7 +2,7 @@
 
 Audio plugin framework. Plugin audio code is wasm, written in one of seven languages and run
 by Wasmtime. CLAP is the core format; clap-wrapper makes VST3, AU and a standalone app from it.
-The UI will be plain HTML in the system WebView (not built yet).
+The UI is plain HTML in the system WebView (ui/).
 
 ## Commands
 
@@ -24,6 +24,9 @@ Audio Units are validated with `auval` after copying the .component into
 | core/hafen_dsp.h | **The DSP contract.** Read this first. |
 | languages/NAME/ | The same gain plugin in one language, plus language.cmake (how to build it) |
 | core/host/ | clap_plugin.cpp is the plugin, engine_wasmtime.cpp runs the module, entry.cpp exports it |
+| ui/ | The plugin window: plain HTML, no frameworks. hafen.js is its only link to the plugin |
+| core/ui/ | The WebView per system (editor_linux.cpp runs it in a helper process), and the ui/ files |
+| core/host/gui.cpp, params.h | The CLAP window extension; parameters shared by host, audio and UI |
 | core/host/reload.h | Hot reload, only in `HAFEN_DEV=ON` builds (build-dev/) |
 | hafen | The developer command (`dev`): build, watch, publish, preview server |
 | web/preview/ | Browser preview: the .wasm in an AudioWorklet. Plain HTML and JS |
@@ -50,4 +53,6 @@ Audio Units are validated with `auval` after copying the .component into
 - Keep the VST3 SDK at the version clap-wrapper is written against.
 - Downloads are pinned by version and SHA-256 in tools/setup.py.
 - Work on main.
+- The UI is HTML, CSS and JavaScript only. It must also work in the browser preview, so it talks
+  to the plugin through window.hafen and nothing else.
 - A push builds Linux and Windows on GitHub. `gh workflow run build.yml` also builds macOS.

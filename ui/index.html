@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gain</title>
+<style>
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; align-items: center;
+         justify-content: center; gap: 1.2rem; background: #16202a; color: #e8eef4;
+         font: 15px system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+  h1 { margin: 0; font-size: 1.1rem; font-weight: 600; letter-spacing: 0.08em; }
+  input { width: 75%; accent-color: #5cc8ff; }
+  output { font-size: 2rem; font-variant-numeric: tabular-nums; }
+</style>
+<h1>GAIN</h1>
+<output id="text">0.0 dB</output>
+<input type="range" id="gain" min="-60" max="12" step="0.1" value="0">
+<script src="hafen.js"></script>
+<script>
+  // Parameter 0 is the gain. Double click sets it back to 0 dB.
+  const gain = document.getElementById('gain'), text = document.getElementById('text');
+  const show = value => text.textContent = `${Number(value).toFixed(1)} dB`;
+  let dragging = false;
+
+  gain.addEventListener('input', () => {
+    if (!dragging) { dragging = true; hafen.begin(0); }
+    hafen.set(0, Number(gain.value));
+    show(gain.value);
+  });
+  gain.addEventListener('change', () => { dragging = false; hafen.end(0); });
+  gain.addEventListener('dblclick', () => {
+    gain.value = 0; hafen.begin(0); hafen.set(0, 0); hafen.end(0); show(0);
+  });
+
+  hafen.onChange((index, value) => { if (index === 0) { gain.value = value; show(value); } });
+</script>
+</html>

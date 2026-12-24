@@ -2,6 +2,7 @@
 // The DSP itself runs in worklet.js, on the audio thread.
 const $ = id => document.getElementById(id);
 let context, node, source, fileBuffer, version = null, loads = 0;
+const values = [0]; // parameter values, as the plugin would hold them
 
 async function start() {
     $('start').disabled = true;
@@ -19,7 +20,7 @@ async function start() {
         }
     };
     node.connect(context.destination);
-    sendGain();
+    values.forEach((value, param) => node.port.postMessage({ param, value }));
     play();
     poll();
 }
@@ -44,11 +45,16 @@ function play() {
     source.start();
 }
 
-function sendGain() {
-    const value = Number($('gain').value);
-    $('gainText').textContent = `${value.toFixed(1)} dB`;
-    node?.port.postMessage({ param: 0, value });
-}
+// The preview plays the plugin's part for ui/hafen.js, which runs in the frame.
+window.addEventListener('message', ({ source: from, origin, data }) => {
+    if (from !== $('ui').contentWindow || origin !== location.origin || !data?.hafen) return;
+    const { id, op, index, value } = data.hafen;
+    if (op === 'set' && index < values.length) {
+        values[index] = value;
+        node?.port.postMessage({ param: index, value });
+    }
+    from.postMessage({ hafenReply: { id, result: { values: [...values] } } }, origin);
+});
 
 async function poll() {
     try {
@@ -66,7 +72,6 @@ async function poll() {
 }
 
 $('start').onclick = () => start().catch(error => $('status').textContent = String(error));
-$('gain').oninput = sendGain;
 $('source').onchange = play;
 $('file').onchange = async () => {
     const file = $('file').files[0];

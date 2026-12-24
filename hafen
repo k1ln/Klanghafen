@@ -15,6 +15,7 @@ import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build-dev"  # apart from build/, so a release never contains the reloader
@@ -41,7 +42,7 @@ def build(*targets):
 def configure(language):
     args = ["-S", ROOT, "-B", BUILD, "-DHAFEN_DEV=ON", f"-DHAFEN_LANGUAGES={language}"]
     # Reuse the SDKs a normal build already downloaded.
-    for name in ("clap", "vst3sdk", "audiounitsdk", "clap_wrapper"):
+    for name in ("clap", "choc", "vst3sdk", "audiounitsdk", "clap_wrapper"):
         source = ROOT / "build" / "_deps" / f"{name}-src"
         if source.is_dir():
             args.append(f"-DFETCHCONTENT_SOURCE_DIR_{name.upper()}={source.as_posix()}")
@@ -100,15 +101,27 @@ def serve(language, port):
     """The browser preview: web/preview plus the current wasm. Reachable from this computer only."""
     live = BUILD / "live" / f"{language}.wasm"
 
+    ui = ROOT / "ui"
+
     class Handler(SimpleHTTPRequestHandler):
         extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
 
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(ROOT / "web" / "preview"), **kwargs)
 
+        def translate_path(self, path):
+            path = path.split("?")[0]
+            if path.startswith("/ui/"):  # the plugin's own page
+                wanted = (ui / unquote(path[4:])).resolve()
+                return str(wanted if wanted.is_relative_to(ui) else ui / "not-found")
+            return super().translate_path(path)
+
         def do_GET(self):
             path = self.path.split("?")[0]
-            if path == "/version":
+            if path == "/ui/stamp":
+                stamp = max((f.stat().st_mtime_ns for f in ui.rglob("*")), default=0)
+                self.reply(str(stamp).encode(), "text/plain")
+            elif path == "/version":
                 self.reply(str(live.stat().st_mtime_ns).encode(), "text/plain")
             elif path == "/dsp.wasm":
                 self.reply(live.read_bytes(), "application/wasm")

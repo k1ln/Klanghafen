@@ -32,7 +32,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y faust libgtk-3-dev libgtkmm-3.0-dev libasound2-dev libjack-jackd2-dev libpulse-dev libx11-dev libxext-dev
+          sudo apt-get install -y faust libgtk-3-dev libgtkmm-3.0-dev libasound2-dev libjack-jackd2-dev libpulse-dev libx11-dev libxext-dev libwebkit2gtk-4.1-dev xvfb
 
       - name: Rust wasm target
         run: rustup target add wasm32-unknown-unknown
@@ -49,8 +49,11 @@ jobs:
       - name: Build
         # Linux: keep going after an error, so one run shows all of them.
         run: cmake --build build --config Release --parallel 4 ${{ runner.os == 'Linux' && '-- -k' || '' }}
-      - name: Test and validate (CLAP, VST3)
-        run: ctest --test-dir build -C Release -j 4 --output-on-failure
+      - name: Test and validate (CLAP, VST3, plugin window)
+        # Linux has no screen: the window test runs on a virtual one.
+        env:
+          WEBKIT_DISABLE_COMPOSITING_MODE: '1'
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} ctest --test-dir build -C Release -j 4 --output-on-failure
 
       - name: Development build (hot reload)
         run: python hafen dev c --once
