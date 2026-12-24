@@ -1,7 +1,8 @@
 # Klanghafen: guide for AI agents (and people)
 
 Audio plugin framework. Plugin audio code is wasm, written in one of nine languages and run
-by Wasmtime. CLAP is the core format; clap-wrapper makes VST3, AU and a standalone app from it.
+by Wasmtime. CLAP is the core format; clap-wrapper makes VST3, AU and a standalone app from it,
+core/lv2/ makes LV2.
 The UI is plain HTML in the system WebView (ui/).
 
 ## Commands
@@ -33,6 +34,8 @@ Audio Units are validated with `auval` after copying the .component into
 | core/host/engine*.cpp | Runs the module: Wasmtime, compiled in (WebCLAP), and native code for tests |
 | ui/ | The default plugin window: plain HTML. hafen.js is the only link to the plugin |
 | core/ui/ | The WebView per system (editor_linux.cpp runs it in a helper process), and the page files |
+| core/lv2/ | LV2: a small CLAP host around the plugin (plugin.cpp) and its window (ui.cpp) |
+| tools/lv2.py | Writes LV2's description files; the port numbers come from tools/manifest.py |
 | core/host/gui.cpp, params.h | The CLAP window extension; parameters shared by host, audio and UI |
 | core/host/webview.cpp | The window of a WebCLAP: the host shows the page |
 | core/host/presets.cpp, user_presets.cpp | Factory presets (plugin.json) and the ones saved from the window |
@@ -40,7 +43,7 @@ Audio Units are validated with `auval` after copying the .component into
 | core/host/reload.h | Hot reload, only in `HAFEN_DEV=ON` builds (build-dev/) |
 | hafen | The developer command (`new`, `dev`, `sign`): build, watch, preview server, release |
 | web/preview/ | Browser preview: the .wasm in an AudioWorklet. Plain HTML and JS |
-| core/test/ | plugin_test.cpp: a small CLAP host; wclap_test.mjs: a small WebCLAP host; template_test.cpp: the starters; dsp, reload, window |
+| core/test/ | plugin_test.cpp: a small CLAP host; wclap_test.mjs: a small WebCLAP host; lv2_test.cpp and lv2_ui_test.cpp: LV2 hosts; template_test.cpp: the starters; dsp, reload, window |
 | docs/formats.md | What VST3 and Audio Unit cannot do here |
 | cmake/Dsp.cmake | Every folder with a plugin.json: build the .wasm and the plugin |
 | cmake/Plugin.cmake | hafen_add_plugin(): one .wasm into every format |

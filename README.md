@@ -20,7 +20,7 @@ Linux takes Faust and the WebView from the distribution
 (`apt install faust libgtk-3-dev libgtkmm-3.0-dev libwebkit2gtk-4.1-dev`). Windows needs 7-Zip for
 the setup script. To build only some languages: `-DHAFEN_LANGUAGES="c;rust"`.
 
-Plugins land in `build/plugins/`, as CLAP, VST3, WebCLAP and (on macOS) Audio Unit, plus a
+Plugins land in `build/plugins/`, as CLAP, VST3, LV2, WebCLAP and (on macOS) Audio Unit, plus a
 standalone app where it can be built (on macOS this needs full Xcode).
 
 ## Make your own plugin
@@ -129,6 +129,15 @@ the plugin through [ui/hafen.js](ui/hafen.js):
 `index.html` into your plugin's `ui/` folder. The files are built into the plugin. Users on Linux need `libwebkit2gtk-4.1-0`; Windows 10 and 11
 normally have WebView2 already.
 
+## LV2
+
+Each plugin also becomes a folder `build/plugins/LV2/<file>.lv2/` with the plugin, its window and
+the text files that describe them. To use it, copy the folder to `~/.lv2/` (Linux),
+`~/Library/Audio/Plug-Ins/LV2/` (macOS) or `%APPDATA%\LV2\` (Windows).
+
+[core/lv2/](core/lv2) puts LV2 around the CLAP plugin, so audio and events run through the same
+code. Factory presets appear in the host's preset list. `-DHAFEN_LV2=OFF` builds without it.
+
 ## WebCLAP
 
 Every plugin is also built as a [WebCLAP](https://github.com/WebCLAP), a CLAP that is itself
@@ -171,7 +180,7 @@ with the same page and `.wasm`, a sidechain signal and a keyboard. It is not a W
     ./hafen sign my-synth --profile <keychain profile>
 
 Builds the plugin for release, signs it with your Developer ID, has Apple notarize it and writes
-`build-release/dist/<file>-<version>-macos.zip` with the CLAP, VST3 and Audio Unit. Several
+`build-release/dist/<file>-<version>-macos.zip` with the CLAP, VST3, Audio Unit and LV2. Several
 plugins may be named at once. Once per Mac, store the notarizing login in your keychain:
 
     xcrun notarytool store-credentials hafen --apple-id <you> --team-id <team> --password <app password>
@@ -192,9 +201,10 @@ The plugins run on macOS 11 or newer, on Apple silicon only. Standalone apps are
 - [x] Hot reload in the DAW and a browser preview (tried in REAPER and Chrome on macOS)
 - [x] Plugin window in plain HTML (tried in REAPER on macOS)
 - [x] WebCLAP (tried in the WebCLAP browser host in Chrome on macOS)
+- [x] LV2 (tested with a small LV2 host; compressor and its window tried in REAPER on macOS)
 - [x] macOS signing and notarizing (synth and compressor accepted by Apple; the signed copies
       render in REAPER and pass `auval`)
-- [ ] Windows signing, LV2, AUv3, AAX
+- [ ] Windows signing, AUv3, AAX
 - [x] Factory and user presets (tried in REAPER on macOS; Audio Unit presets with a test host)
 - [x] MIT license
 

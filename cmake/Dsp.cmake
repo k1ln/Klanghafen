@@ -160,6 +160,11 @@ target_include_directories(preset_test PRIVATE ${HAFEN_ROOT}/core/host)
 add_test(NAME user_presets COMMAND preset_test)
 set_tests_properties(user_presets PROPERTIES ENVIRONMENT HAFEN_PRESET_DIR=${CMAKE_BINARY_DIR}/preset-test)
 
+# The LV2 plugins, the same way; and the LV2 window, inside a real window of its own.
+if(HAFEN_LV2 AND NOT HAFEN_DEV)
+    hafen_lv2_tests()
+endif()
+
 # The built plugins, loaded as a DAW would and given audio and events.
 add_executable(plugin_test ${HAFEN_ROOT}/core/test/plugin_test.cpp)
 target_include_directories(plugin_test PRIVATE ${choc_SOURCE_DIR})

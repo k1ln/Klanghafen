@@ -4,6 +4,10 @@
 
 #include "choc/gui/choc_WebView.h"
 
+#if CHOC_LINUX
+#include <gtk/gtkx.h>
+#endif
+
 namespace hafen::ui {
 namespace {
 
@@ -51,6 +55,8 @@ public:
         choc::objc::call<void>(handle(), "setHidden:", static_cast<BOOL>(!visible));
     }
 
+    std::uintptr_t window() override { return reinterpret_cast<std::uintptr_t>(handle()); }
+
 private:
     id handle() const { return static_cast<id>(view_->getViewHandle()); }
 #elif CHOC_WINDOWS
@@ -66,6 +72,8 @@ private:
     }
 
     void setVisible(bool visible) override { ShowWindow(handle(), visible ? SW_SHOW : SW_HIDE); }
+
+    std::uintptr_t window() override { return reinterpret_cast<std::uintptr_t>(handle()); }
 
 private:
     HWND handle() const { return static_cast<HWND>(view_->getViewHandle()); }
@@ -91,6 +99,8 @@ private:
         if (plug_)
             gtk_widget_set_visible(plug_, visible);
     }
+
+    std::uintptr_t window() override { return plug_ ? gtk_plug_get_id(GTK_PLUG(plug_)) : 0; }
 
 private:
     GtkWidget* plug_ = nullptr;

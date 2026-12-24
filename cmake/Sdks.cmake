@@ -33,6 +33,11 @@ FetchContent_Declare(vst3sdk
 FetchContent_MakeAvailable(vst3sdk)
 set(VST3_SDK_ROOT ${vst3sdk_SOURCE_DIR})
 
+# LV2: headers only.
+FetchContent_Declare(lv2
+    GIT_REPOSITORY https://github.com/lv2/lv2.git GIT_TAG v1.18.10 GIT_SHALLOW TRUE SOURCE_SUBDIR none)
+FetchContent_MakeAvailable(lv2)
+
 if(APPLE)
     FetchContent_Declare(audiounitsdk
         GIT_REPOSITORY https://github.com/apple/AudioUnitSDK.git GIT_TAG AudioUnitSDK-1.1.0

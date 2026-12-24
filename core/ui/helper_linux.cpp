@@ -104,6 +104,9 @@ int main(int argc, char** argv)
         return 1;
     editor->setParent(reinterpret_cast<void*>(static_cast<std::uintptr_t>(std::strtoull(argv[1], nullptr, 10))),
                       std::atoi(argv[2]), std::atoi(argv[3]));
+    const auto own = "window " + std::to_string(editor->window()) + "\n";
+    if (::send(plugin, own.data(), own.size(), MSG_NOSIGNAL) != static_cast<ssize_t>(own.size()))
+        return 1;
     g_unix_fd_add(plugin, static_cast<GIOCondition>(G_IO_IN | G_IO_HUP), onInput, nullptr);
     gtk_main();
     return 0;

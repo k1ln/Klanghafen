@@ -6,6 +6,8 @@
 
 #include <clap/clap.h>
 
+#include "params.h"
+
 namespace hafen::presets {
 
 bool any(); // does plugin.json have presets?
@@ -16,7 +18,15 @@ const void* factory(const char* factoryId);
 extern const clap_plugin_preset_load_t loadExtension;
 
 // What the page asks for: "presets", "preset-load", "preset-save" or "preset-delete". `user` says
-// which list `name` is in. Answers {"factory":[..],"user":[..],"canSave":bool,"ok":bool}.
+// which list `name` is in. `json` is {"factory":[..],"user":[..],"canSave":bool,"ok":bool}.
+struct Answer {
+    std::string json;
+    bool loaded = false; // a preset was put into `params`
+    int factory = -1;    // its number, if it was a factory preset
+};
+Answer page(Params& params, const std::string& op, bool user, const std::string& name);
+
+// The same for the CLAP plugin, which also tells the host. Returns the JSON.
 std::string fromPage(const clap_plugin_t* plugin, const std::string& op, bool user, const std::string& name);
 
 } // namespace hafen::presets

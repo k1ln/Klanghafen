@@ -103,6 +103,30 @@ def load(folder):
     return m
 
 
+def lv2_ports(m):
+    """The LV2 ports in the order of their numbers: (kind, symbol, what it belongs to)."""
+    ports = [("events", "events", None)]
+    if m["midi_out"]:
+        ports.append(("events_out", "events_out", None))
+    ports += [("param", f"p{p['id']}", p) for p in m["params"]]
+    # After the parameters: some hosts list every control, and these two are not the user's.
+    ports += [("latency", "latency", None), ("freewheel", "freewheel", None)]
+    for kind, side in (("in", "inputs"), ("out", "outputs")):
+        ports += [(kind, f"{kind}{b}_{ch}", (b, ch)) for b, bus in enumerate(m[side]) for ch in range(bus["channels"])]
+    return ports
+
+
+def lv2_header(m):
+    """Where each group of LV2 ports starts."""
+    kinds = [kind for kind, _, _ in lv2_ports(m)]
+    at = lambda kind: kinds.index(kind) if kind in kinds else -1
+    numbers = {"events": 0, "eventsOut": at("events_out"), "latency": at("latency"),
+               "freewheel": at("freewheel"), "params": at("latency") - len(m["params"]),
+               "inputs": at("freewheel") + 1,
+               "outputs": len(kinds) - kinds.count("out"), "count": len(kinds)}
+    return [f"inline constexpr int {name} = {value};" for name, value in numbers.items()]
+
+
 def header(m):
     lines = [
         "// Generated from plugin.json by tools/manifest.py.",
@@ -151,6 +175,7 @@ def header(m):
     described = json.dumps({"name": m["name"], "instrument": m["type"] == "instrument", "params": m["params"]},
                            ensure_ascii=False)
     lines += ["", f'inline constexpr const char* paramsJson = R"hafen({described})hafen";',
+              "", "namespace lv2 {", *lv2_header(m), "} // namespace lv2",
               "", "} // namespace hafen::manifest", ""]
     return "\n".join(lines)
 

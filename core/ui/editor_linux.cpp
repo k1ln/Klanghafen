@@ -2,13 +2,17 @@
 // own (helper_linux.cpp). The helper is built into the plugin, and the two talk over a socket:
 //
 //   helper -> plugin   "call <id> <op> <index> <value> <text>"   "file <id> <path>"
+//                      "window <X11 id of the helper's window>"
 //   plugin -> helper   "reply <id> <length> <type>" + bytes (length -1: not found)
 //                      "show"   "hide"
 #include "editor.h"
 
+#include <chrono>
+#include <condition_variable>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <locale>
 #include <mutex>
@@ -84,6 +88,13 @@ public:
     }
 
     void setVisible(bool visible) override { send(visible ? "show\n" : "hide\n", {}); }
+
+    std::uintptr_t window() override
+    {
+        std::unique_lock<std::mutex> lock(windowing_);
+        windowKnown_.wait_for(lock, std::chrono::seconds(5), [this] { return window_ != 0; });
+        return window_;
+    }
 
 private:
     bool start(int socket, std::uintptr_t parent, int width, int height)
@@ -167,6 +178,11 @@ private:
             std::string path;
             std::getline(in >> std::ws, path);
             found = callbacks_.file(path);
+        } else if (kind == "window") {
+            const std::lock_guard<std::mutex> lock(windowing_);
+            window_ = static_cast<std::uintptr_t>(std::strtoull(id.c_str(), nullptr, 10));
+            windowKnown_.notify_all();
+            return;
         } else {
             return;
         }
@@ -177,7 +193,9 @@ private:
     }
 
     Callbacks callbacks_;
-    std::mutex writing_;
+    std::mutex writing_, windowing_;
+    std::condition_variable windowKnown_;
+    std::uintptr_t window_ = 0;
     std::thread thread_;
     pid_t child_ = -1;
     int socket_ = -1;

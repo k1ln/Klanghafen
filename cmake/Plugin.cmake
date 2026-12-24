@@ -1,5 +1,5 @@
 # hafen_add_plugin() turns one .wasm module into every plugin format.
-# CLAP, VST3 and WebCLAP everywhere, AUv2 on macOS, a standalone app where it can be built.
+# CLAP, VST3, LV2 and WebCLAP everywhere, AUv2 on macOS, a standalone app where it can be built.
 # Results land in build/plugins/.
 
 # Drop what a plugin does not need. On Linux also hide Wasmtime's symbols, so two plugins
@@ -141,6 +141,10 @@ function(hafen_add_plugin target)
             add_test(NAME wclap_${target}
                 COMMAND ${HAFEN_NODE} ${HAFEN_ROOT}/core/test/wclap_test.mjs ${wclap}/module.wasm ${scenario})
         endif()
+    endif()
+
+    if(HAFEN_LV2 AND NOT HAFEN_DEV)
+        hafen_add_lv2(${target} ${ARG_DIR} ${gen})
     endif()
 
     # Both official validators, as tests.

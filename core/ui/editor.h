@@ -1,5 +1,6 @@
 // The plugin window: the system's own WebView, showing the files in ui/.
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -29,6 +30,9 @@ public:
     // The host's window: NSView* on macOS, HWND on Windows, an X11 window id on Linux.
     virtual bool setParent(void* window, int width, int height) = 0;
     virtual void setVisible(bool visible) = 0;
+
+    // After setParent: the editor's own view, the same kind of handle. 0 if there is none.
+    virtual std::uintptr_t window() = 0;
 };
 
 } // namespace hafen::ui

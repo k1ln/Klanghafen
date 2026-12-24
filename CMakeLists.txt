@@ -40,5 +40,6 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include(cmake/Sdks.cmake)
 include(cmake/Ui.cmake)
+include(cmake/Lv2.cmake)
 include(cmake/Plugin.cmake)
 include(cmake/Dsp.cmake)

@@ -27,31 +27,35 @@ std::string keyOf(std::size_t index)
     return key;
 }
 
-bool loadFactory(Plugin& s, std::size_t index)
+bool applyFactory(Params& params, std::size_t index)
 {
     if (index >= manifest::presets.size())
         return false;
     for (std::size_t i = 0; i < Params::count; ++i)
-        s.params.set(i, manifest::presets[index].values[i]);
-    changed(s);
-    if (const auto* host = static_cast<const clap_host_preset_load_t*>(s.host->get_extension(s.host, CLAP_EXT_PRESET_LOAD)))
-        host->loaded(s.host, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, keyOf(index).c_str());
+        params.set(i, manifest::presets[index].values[i]);
     return true;
 }
 
 // Parameters the preset does not have get their default; ids the plugin lost are skipped.
-bool loadUser(Plugin& s, const std::string& name)
+bool applyUser(Params& params, const std::string& name)
 {
     const auto values = userpresets::load(manifest::id, name);
     if (!values)
         return false;
     for (std::size_t i = 0; i < Params::count; ++i)
-        s.params.set(i, manifest::params[i].def);
+        params.set(i, manifest::params[i].def);
     for (const auto& [id, value] : *values)
         if (const int i = Params::indexOf(id); i >= 0)
-            s.params.set(static_cast<std::size_t>(i), value);
-    changed(s);
+            params.set(static_cast<std::size_t>(i), value);
     return true;
+}
+
+// The CLAP host's side of a factory preset that is now in the parameters.
+void announce(Plugin& s, std::size_t index)
+{
+    changed(s);
+    if (const auto* host = static_cast<const clap_host_preset_load_t*>(s.host->get_extension(s.host, CLAP_EXT_PRESET_LOAD)))
+        host->loaded(s.host, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, keyOf(index).c_str());
 }
 
 bool fromLocation(const clap_plugin_t* plugin, uint32_t kind, const char*, const char* key)
@@ -59,8 +63,10 @@ bool fromLocation(const clap_plugin_t* plugin, uint32_t kind, const char*, const
     if (kind != CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN || !key)
         return false;
     for (std::size_t i = 0; i < manifest::presets.size(); ++i)
-        if (keyOf(i) == key)
-            return loadFactory(self(plugin), i);
+        if (keyOf(i) == key && applyFactory(self(plugin).params, i)) {
+            announce(self(plugin), i);
+            return true;
+        }
     return false;
 }
 
@@ -141,22 +147,24 @@ const void* factory(const char* id)
 
 const clap_plugin_preset_load_t loadExtension { fromLocation };
 
-std::string fromPage(const clap_plugin_t* plugin, const std::string& op, bool user, const std::string& name)
+Answer page(Params& params, const std::string& op, bool user, const std::string& name)
 {
-    Plugin& s = self(plugin);
+    Answer out;
     bool ok = true;
     if (op == "preset-load") {
-        ok = false;
         if (user)
-            ok = loadUser(s, name);
+            out.loaded = applyUser(params, name);
         else
             for (std::size_t i = 0; i < manifest::presets.size(); ++i)
-                if (name == manifest::presets[i].name)
-                    ok = loadFactory(s, i);
+                if (name == manifest::presets[i].name && applyFactory(params, i)) {
+                    out.loaded = true;
+                    out.factory = static_cast<int>(i);
+                }
+        ok = out.loaded;
     } else if (op == "preset-save") {
         userpresets::Values values;
         for (std::size_t i = 0; i < Params::count; ++i)
-            values.emplace_back(manifest::params[i].id, s.params.get(i));
+            values.emplace_back(manifest::params[i].id, params.get(i));
         ok = userpresets::save(manifest::id, name, values);
     } else if (op == "preset-delete") {
         ok = userpresets::remove(manifest::id, name);
@@ -165,8 +173,20 @@ std::string fromPage(const clap_plugin_t* plugin, const std::string& op, bool us
     std::vector<std::string> factoryNames;
     for (std::size_t i = 0; i < manifest::presets.size(); ++i)
         factoryNames.emplace_back(manifest::presets[i].name);
-    return "{\"factory\":" + list(factoryNames) + ",\"user\":" + list(userpresets::list(manifest::id))
+    out.json = "{\"factory\":" + list(factoryNames) + ",\"user\":" + list(userpresets::list(manifest::id))
         + ",\"canSave\":" + (userpresets::available() ? "true" : "false") + ",\"ok\":" + (ok ? "true" : "false") + "}";
+    return out;
+}
+
+std::string fromPage(const clap_plugin_t* plugin, const std::string& op, bool user, const std::string& name)
+{
+    Plugin& s = self(plugin);
+    const Answer answer = page(s.params, op, user, name);
+    if (answer.factory >= 0)
+        announce(s, static_cast<std::size_t>(answer.factory));
+    else if (answer.loaded)
+        changed(s);
+    return answer.json;
 }
 
 } // namespace hafen::presets

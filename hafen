@@ -55,7 +55,7 @@ def build(*targets):
 def downloaded():
     """Arguments that reuse the SDKs a normal build already downloaded."""
     sources = {name: ROOT / "build" / "_deps" / f"{name}-src"
-               for name in ("clap", "choc", "vst3sdk", "audiounitsdk", "clap_wrapper")}
+               for name in ("clap", "choc", "vst3sdk", "audiounitsdk", "clap_wrapper", "lv2")}
     return [f"-DFETCHCONTENT_SOURCE_DIR_{name.upper()}={source.as_posix()}"
             for name, source in sources.items() if source.is_dir()]
 
@@ -334,7 +334,7 @@ def sign(options):
     say("building for release (the first time takes a few minutes)")
     languages = ";".join(sorted({plugin["language"] for plugin in plugins}))
     targets = [f"{plugin['file']}_{kind}" for plugin in plugins
-               for kind in ("clap", "vst3", "auv2", "auv2_plist")]
+               for kind in ("clap", "vst3", "auv2", "auv2_plist", "lv2", "lv2ui", "lv2ttl")]
     if not (cmake("-S", ROOT, "-B", RELEASE, "-DCMAKE_BUILD_TYPE=Release", f"-DHAFEN_LANGUAGES={languages}",
                   f"-DHAFEN_PLUGINS={';'.join(f.as_posix() for f in folders)}",
                   "-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0", "-DHAFEN_WCLAP=OFF", *downloaded())
@@ -353,6 +353,12 @@ def sign(options):
             run("codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", copy)
             run("codesign", "--verify", "--deep", "--strict", copy)
             bundles.setdefault(plugin["file"], []).append(copy)
+        # An LV2 plugin is a plain folder: its two libraries are signed, and nothing can be stapled.
+        lv2 = dist / plugin["file"] / f"{plugin['file']}.lv2"
+        shutil.copytree(RELEASE / "plugins" / "LV2" / lv2.name, lv2)
+        for library in sorted(lv2.glob("*.so")):
+            run("codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", library)
+            run("codesign", "--verify", "--strict", library)
     say(f"signed {', '.join(bundles)} as {identity}")
 
     if options.no_notarize:
