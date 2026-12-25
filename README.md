@@ -65,3 +65,13 @@ the [guide](docs/guide.md).
 
 Young project: it is built and tested on macOS, Windows and Linux, and has been tried in a DAW
 (REAPER) on macOS only.
+
+## Licenses in your plugins
+
+Every built plugin carries `THIRD_PARTY_LICENSES.txt`, with the texts of Klanghafen and of what is
+compiled into it. Pass them on with the plugin. Add your own with `"notices": ["LICENSE"]` in
+plugin.json.
+
+*VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units is a trademark of
+Apple Inc. AAX and Pro Tools are trademarks of Avid Technology, Inc.*
+

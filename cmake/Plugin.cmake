@@ -52,7 +52,7 @@ endif()
 function(hafen_add_plugin target)
     cmake_parse_arguments(PARSE_ARGV 1 ARG ""
         "WASM;WASM_TARGET;ID;NAME;AU_CODE;AU_TYPE;DIR;GENERATED;POOL;VERSION;AU_MANUFACTURER;AU_MANUFACTURER_NAME;OUTPUT_NAME;JUCE"
-        "NATIVE;UI")
+        "NATIVE;UI;NOTICES")
     if(NOT ARG_OUTPUT_NAME)
         set(ARG_OUTPUT_NAME ${target})
     endif()
@@ -85,6 +85,30 @@ function(hafen_add_plugin target)
         target_compile_definitions(${target}_impl PRIVATE HAFEN_APP)
         target_include_directories(${target}_impl PRIVATE ${choc_SOURCE_DIR})
     endif()
+
+    # The license texts of everything in the plugin, to go into each bundle.
+    set(notices ${gen}/THIRD_PARTY_LICENSES.txt)
+    set(texts "Klanghafen=${HAFEN_ROOT}/LICENSE.md")
+    foreach(file IN LISTS ARG_NOTICES) # the plugin's own
+        cmake_path(ABSOLUTE_PATH file BASE_DIRECTORY ${ARG_DIR} NORMALIZE)
+        cmake_path(GET file FILENAME name)
+        list(APPEND texts "${ARG_NAME}: ${name}=${file}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
+    endforeach()
+    list(APPEND texts
+        "Wasmtime=${_wasmtime}/LICENSE"
+        "CLAP=${clap_SOURCE_DIR}/LICENSE"
+        "clap-wrapper=${clap_wrapper_SOURCE_DIR}/LICENSE"
+        "VST3 SDK=${vst3sdk_SOURCE_DIR}/LICENSE.txt"
+        "choc=${choc_SOURCE_DIR}/LICENSE.md"
+        "Synthesis ToolKit (parts of the sound library)=${HAFEN_ROOT}/lib/LICENSE-STK.txt"
+        "LV2=${lv2_SOURCE_DIR}/COPYING"
+        "Microsoft WebView2 loader (Windows)=${choc_SOURCE_DIR}/choc/gui/choc_WebView.h")
+    if(APPLE)
+        list(APPEND texts "AudioUnitSDK=${audiounitsdk_SOURCE_DIR}/LICENSE.txt")
+    endif()
+    execute_process(COMMAND ${Python3_EXECUTABLE} ${HAFEN_ROOT}/tools/notices.py ${notices} ${texts}
+        COMMAND_ERROR_IS_FATAL ANY)
 
     set(formats CLAP VST3)
     if(APPLE)
@@ -143,6 +167,37 @@ function(hafen_add_plugin target)
         set_tests_properties(au_plist_${target} PROPERTIES PASS_REGULAR_EXPRESSION "^${ARG_AU_CODE}")
     endif()
 
+    if(NOT HAFEN_DEV)
+        set(folders "")
+        set(bundles "")
+        set(built "")
+        foreach(format clap vst3 auv2 aax standalone)
+            set(t ${target}_${format})
+            if(NOT TARGET ${t})
+                continue()
+            endif()
+            list(APPEND built ${t})
+            if(APPLE)
+                list(APPEND folders $<TARGET_BUNDLE_CONTENT_DIR:${t}>/Resources)
+                list(APPEND bundles $<TARGET_BUNDLE_DIR:${t}>)
+            elseif(format STREQUAL "vst3" OR format STREQUAL "aax") # a folder: Contents/<system>/binary
+                list(APPEND folders $<PATH:GET_PARENT_PATH,$<TARGET_FILE_DIR:${t}>>/Resources)
+            elseif(format STREQUAL "clap") # one file: the licenses lie beside it
+                add_custom_command(TARGET ${t} POST_BUILD VERBATIM COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    ${notices} "$<TARGET_FILE_DIR:${t}>/${ARG_OUTPUT_NAME}.clap.LICENSES.txt")
+            else()
+                list(APPEND folders $<TARGET_FILE_DIR:${t}>)
+            endif()
+        endforeach()
+        add_custom_target(${target}_notices ALL VERBATIM
+            COMMAND ${CMAKE_COMMAND} -DFILE=${notices} "-DFOLDERS=${folders}" "-DSIGN=${bundles}"
+                    -P ${HAFEN_ROOT}/cmake/Notices.cmake)
+        add_dependencies(${target}_notices ${built})
+        if(TARGET ${target}_auv2_plist) # it signs the Audio Unit too: not both at once
+            add_dependencies(${target}_notices ${target}_auv2_plist)
+        endif()
+    endif()
+
     # Nothing refers to the entry points in the VST3 SDK's static library, so ask for them.
     if(UNIX AND NOT APPLE)
         target_link_options(${target}_vst3 PRIVATE "-Wl,-u,ModuleEntry" "-Wl,-u,ModuleExit")
@@ -154,9 +209,9 @@ function(hafen_add_plugin target)
         add_custom_command(OUTPUT ${wclap}/module.wasm ${wclap}.tar.gz
             COMMAND ${CMAKE_COMMAND} -E env HAFEN_TOOLS=${HAFEN_TOOLS}
                     ${Python3_EXECUTABLE} ${HAFEN_ROOT}/tools/wclap.py --dsp ${ARG_WASM} --generated ${gen}
-                    --out ${wclap} --work ${CMAKE_BINARY_DIR}/wclap/${target}
+                    --out ${wclap} --work ${CMAKE_BINARY_DIR}/wclap/${target} --notices ${notices}
                     --include ${clap_SOURCE_DIR}/include --include ${clap_wrapper_SOURCE_DIR}/include
-            DEPENDS ${ARG_WASM} ${gen}/plugin_manifest.h ${gen}/ui_files.h ${sources} ${HAFEN_ROOT}/tools/wclap.py
+            DEPENDS ${ARG_WASM} ${gen}/plugin_manifest.h ${gen}/ui_files.h ${notices} ${sources} ${HAFEN_ROOT}/tools/wclap.py
             COMMENT "${target}: building WebCLAP" VERBATIM)
         add_custom_target(${target}_wclap ALL DEPENDS ${wclap}/module.wasm)
         add_dependencies(${target}_wclap ${target}_impl) # makes ui_files.h; not twice at once
@@ -175,6 +230,8 @@ function(hafen_add_plugin target)
 
     if(HAFEN_LV2 AND NOT HAFEN_DEV AND NOT ARG_POOL)
         hafen_add_lv2(${target} ${ARG_DIR} ${gen})
+        add_custom_command(TARGET ${target}_lv2 POST_BUILD VERBATIM COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${notices} ${CMAKE_BINARY_DIR}/plugins/LV2/${target}.lv2/THIRD_PARTY_LICENSES.txt)
     endif()
 
     # Both official validators, as tests.

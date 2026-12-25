@@ -81,6 +81,7 @@ These are for a plugin.json with a pool.
 | `au_manufacturer`, `au_manufacturer_name` | The Audio Unit's maker: four letters, and the name |
 | `output_name` | The plugin's file name |
 | `ui` | More folders whose files join `ui/` |
+| `notices` | License files that join the plugin's own list of licenses |
 | `resizable` | The window can be resized |
 | `juce` | `{ "manufacturer", "code", "param_prefix" }` of a JUCE plugin: DAW projects find this one in its place |
 | `native` | C++ of your own, for code with another interface and for old saved states ([core/host/app.h](../core/host/app.h)) |

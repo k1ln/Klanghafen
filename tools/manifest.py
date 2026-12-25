@@ -93,6 +93,9 @@ def load(folder):
         fail('"ui" must be a list of folders that exist')
     if not isinstance(m.setdefault("resizable", False), bool):
         fail('"resizable" must be true or false')
+    notices = m.setdefault("notices", [])  # license texts of your own and of what you put in
+    if not isinstance(notices, list) or not all((folder / str(x)).is_file() for x in notices):
+        fail('"notices" must be a list of files that exist')
     native = m.setdefault("native", [])  # C++ of the plugin's own, see core/host/app.h
     for source in native:
         if not (folder / source).is_file():
@@ -268,6 +271,7 @@ def cmake(m):
         "VERSION": m["version"], "AU_MANUFACTURER": m["au_manufacturer"],
         "AU_MANUFACTURER_NAME": m["au_manufacturer_name"], "OUTPUT_NAME": m["output_name"],
         "NATIVE": ";".join(m["native"]), "JUCE": 1 if m.get("juce") else 0, "UI": ";".join(m["ui"]),
+        "NOTICES": ";".join(m["notices"]),
     }
     return "".join(f"set(PLUGIN_{key} [==[{value}]==])\n" for key, value in values.items())
 

@@ -89,6 +89,7 @@ def main():
     args.add_argument("--out", required=True, type=pathlib.Path)
     args.add_argument("--work", required=True, type=pathlib.Path)
     args.add_argument("--include", action="append", default=[], type=pathlib.Path, help="CLAP headers")
+    args.add_argument("--notices", type=pathlib.Path, help="license texts to put in")
     args = args.parse_args()
 
     zig = TOOLS / "zig" / f"zig{EXE}"
@@ -134,6 +135,8 @@ def main():
     run(zig, "c++", *TARGET, "-mexec-model=reactor", "-s", "-Wl,--export=clap_entry", "-Wl,--export=malloc",
         "-Wl,--export-table", "-Wl,--growable-table", "-Wl,-z,stack-size=262144", *objects,
         "-o", args.out / "module.wasm")
+    if args.notices:
+        shutil.copy2(args.notices, args.out / "THIRD_PARTY_LICENSES.txt")
     archive(args.out)
 
 
