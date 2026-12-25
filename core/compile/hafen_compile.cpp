@@ -146,6 +146,10 @@ int rules(const Job& job)
         return -1;
     landlock_ruleset_attr attr {};
     attr.handled_access_fs = (LANDLOCK_ACCESS_FS_MAKE_SYM << 1) - 1; // everything of ABI 1
+    // Without this right (ABI 2) no file may be moved from one folder to another, as Zig's cache does.
+    // It is granted only where writing is.
+    if (abi >= 2)
+        attr.handled_access_fs |= 1ULL << 13; // LANDLOCK_ACCESS_FS_REFER
 #ifdef LANDLOCK_ACCESS_NET_CONNECT_TCP
     if (abi >= 4)
         attr.handled_access_net = LANDLOCK_ACCESS_NET_CONNECT_TCP | LANDLOCK_ACCESS_NET_BIND_TCP;
@@ -369,7 +373,14 @@ bool d(const Job& job)
 bool nim(const Job& job)
 {
     const fs::path generated = job.work / "nimcache";
-    if (!RUN_ALONE(job,
+    // Nim code can read and write files while it compiles, so this step does not get the cache that
+    // outlives the compile: on a server it would let one user change what another one gets.
+    Job alone = job;
+    alone.cache = job.work / "nim-cache";
+    fs::create_directories(alone.cache);
+    alone.env["XDG_CACHE_HOME"] = text(alone.cache);
+    alone.env["ZIG_GLOBAL_CACHE_DIR"] = text(alone.cache / "zig");
+    if (!RUN_ALONE(alone,
             (std::vector<std::string> { text(tool(job, "nim/bin/nim")), "c", "--compileOnly", "--hints:off",
                 "--skipUserCfg", "--skipParentCfg", "--skipProjCfg", "--cpu:wasm32", "--os:any", "--cc:clang",
                 "--mm:arc", "--threads:off", "--noMain:on", "-d:danger", "-d:useMalloc", "-d:noSignalHandler",

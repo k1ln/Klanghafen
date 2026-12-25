@@ -77,6 +77,10 @@ PINS = {
 }
 
 
+# Python before 3.11.4 (Debian 12 has 3.11.2) has no filters; every archive's checksum is checked.
+FILTER = {"filter": "tar"} if hasattr(tarfile, "tar_filter") else {}
+
+
 def fetch(url, part, tries=4):
     """A download server that is briefly down gets asked again."""
     for attempt in range(1, tries + 1):
@@ -134,7 +138,7 @@ def extract(archive, into):
                 z.extractall(into)
     else:
         with tarfile.open(archive) as t:
-            t.extractall(into, filter="tar")
+            t.extractall(into, **FILTER)
 
 
 def install(item):

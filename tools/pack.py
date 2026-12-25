@@ -109,7 +109,7 @@ def rust(out, pins):
         tmp = TOOLS / "rust.tmp"
         shutil.rmtree(tmp, ignore_errors=True)
         with tarfile.open(path) as t:
-            t.extractall(tmp, filter="tar")
+            t.extractall(tmp, **setup.FILTER)
         top = tmp / archive.removesuffix(".tar.xz")
         copy(top / inside, out, RUST_LEAVE_OUT, lambda p: p != "manifest.in")
         for licence in top.glob("LICENSE*"):

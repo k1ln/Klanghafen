@@ -88,6 +88,14 @@ def main():
             else:
                 report(not trace.exists() and "TOPSECRET" not in said and b"TOPSECRET" not in got,
                        f"{language} code cannot reach outside while compiling", said)
+        # The cache outlives a compile: code must not be able to leave anything in it.
+        if sys.platform != "win32" and (not wanted or "nim" in wanted):
+            left = Path(cache) / "left-behind"
+            source = temp / "attack-cache"
+            source.mkdir()
+            (source / "main.nim").write_text(f'static: writeFile("{left.as_posix()}", "x")\n')
+            made = compile_folder(compiler, pack, "nim", str(source), str(temp / "attack-cache.wasm"), cache)
+            report(not left.exists(), "nim code cannot write to the compile cache", made.stdout + made.stderr)
     print(f"{len(failed)} failed" if failed else "all passed")
     sys.exit(bool(failed))
 
