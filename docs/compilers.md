@@ -32,11 +32,12 @@ they compile. So the compilers run with an empty environment and:
 | System | What they can reach |
 |---|---|
 | macOS | The pack, the system, their own work folder and cache. No network. (`sandbox-exec`) |
-| Linux | The same, without a network limit on kernels before 6.7. Without Landlock nothing is compiled |
+| Linux | The same, without a network limit on kernels before 6.7. Needs Linux 5.19 or newer with Landlock; without Landlock nothing is compiled (Docker Desktop's kernel has none) |
 | Windows | **No file sandbox.** Only Nim is kept from running commands |
+
+The cache outlives a compile. Nim code can write files while it compiles, so Nim's own step gets
+a cache that is thrown away.
 
 ## Not tried yet
 
-- The pack on Linux and Windows
 - Inside a DAW that is sandboxed itself (Logic): the compiler's sandbox cannot be nested
-- Signing the pack for macOS downloads
