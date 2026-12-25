@@ -5,6 +5,10 @@
     python3 tools/pack.py           # build/compilers, the pack of this system
     python3 tools/pack.py --zip     # and build/compilers-<system>.tar.xz (.zip on Windows)
 
+On a Mac, for others to use it: every program signed, and the pack notarized by Apple.
+
+    python3 tools/pack.py --sign "Developer ID Application: ..." --notarize <keychain profile> --zip
+
 The pack turns source code into a module: hafen-compile (core/compile/) in it runs the compilers. Rust is not taken
 from rustup: the pack downloads its own, pinned like the other compilers.
 """
@@ -15,7 +19,6 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -144,8 +147,9 @@ def licenses(out):
     for tool, (url, sha256) in LICENSES.items():
         path = TOOLS / "downloads" / f"{tool}-{sha256[:8]}-LICENSE"
         if not path.exists():
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "setup"})) as response:
-                path.write_bytes(response.read())
+            part = path.with_name(path.name + ".part")
+            setup.fetch(url, part)
+            part.replace(path)
         if hashlib.sha256(path.read_bytes()).hexdigest() != sha256:
             path.unlink()
             sys.exit(f"{tool}: its license text is not the one expected")
@@ -189,10 +193,46 @@ def main():
     shutil.copy2(ROOT / "languages" / "go" / "libm.go", out / "lib" / "go" / "libm.go")
 
     compile_program(out, name)
+    if option("--sign"):
+        sign(out, option("--sign"))
+    if option("--notarize"):
+        notarize(out, option("--notarize"))
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file() and not f.is_symlink())
     print(f"{out}: {size >> 20} MB")
     if "--zip" in sys.argv:
         print(archive(out, name))
+
+
+def option(name):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
+
+
+def sign(out, identity):
+    """Every program and library of the pack, as macOS wants it from what is downloaded."""
+    magic = (bytes.fromhex("cffaedfe"), bytes.fromhex("cefaedfe"), bytes.fromhex("cafebabe"))
+    programs = []
+    for file in sorted(out.rglob("*")):
+        if file.is_file() and not file.is_symlink():
+            with open(file, "rb") as f:
+                if f.read(4) in magic:
+                    programs.append(file)
+    for file in programs:
+        file.chmod(file.stat().st_mode | 0o200)
+        subprocess.run(["codesign", "--force", "--options", "runtime", "--timestamp", "--sign", identity, file],
+                       check=True, capture_output=True)
+    print(f"signed {len(programs)} programs and libraries", flush=True)
+
+
+def notarize(out, profile):
+    bundle = ROOT / "build" / "compilers-notarize.zip"
+    bundle.unlink(missing_ok=True)
+    subprocess.run(["ditto", "-c", "-k", "--keepParent", out, bundle], check=True)
+    said = subprocess.run(["xcrun", "notarytool", "submit", bundle, "--keychain-profile", profile, "--wait"],
+                          capture_output=True, text=True)
+    bundle.unlink()
+    print(said.stdout + said.stderr, flush=True)
+    if said.returncode or "status: Accepted" not in said.stdout:
+        sys.exit("Apple did not accept it: xcrun notarytool log <id> says why")
 
 
 def archive(out, name):

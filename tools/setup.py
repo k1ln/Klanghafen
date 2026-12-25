@@ -10,7 +10,7 @@ On Windows 7-Zip is needed to unpack Faust and the D compiler.
 The downloads are about 700 MB; D, TinyGo and Go are half of that.
   Node.js  for AssemblyScript
 """
-import hashlib, platform, shutil, subprocess, sys, tarfile, urllib.request, zipfile
+import hashlib, platform, shutil, subprocess, sys, tarfile, time, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -73,13 +73,26 @@ PINS = {
 }
 
 
+def fetch(url, part, tries=4):
+    """A download server that is briefly down gets asked again."""
+    for attempt in range(1, tries + 1):
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "setup"})
+            with urllib.request.urlopen(request, timeout=120) as r, open(part, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            return
+        except OSError as e:  # HTTPError and URLError are both OSError
+            if attempt == tries or 400 <= getattr(e, "code", 0) < 500:
+                raise
+            print(f"{url}: {e}, trying again")
+            time.sleep(15 * attempt)
+
+
 def download(name, url, sha256):
     path = TOOLS / "downloads" / url.rsplit("/", 1)[1]
     if not path.exists():
         part = path.with_suffix(path.suffix + ".part")
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "setup"})) as r, \
-                open(part, "wb") as f:
-            shutil.copyfileobj(r, f, 1 << 20)
+        fetch(url, part)
         part.rename(path)
     with open(path, "rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
