@@ -305,30 +305,65 @@ bool run(const Job& job, std::vector<std::string> command, const fs::path& in, b
 
 // ---- the languages ------------------------------------------------------------------------------
 
-std::vector<std::string> zigFlags()
+// C, C++, and what D and Nim make, are compiled file by file and then linked with the C library that
+// the pack carries, already built (tools/pack.py). Left to itself `zig cc` builds it from source the
+// first time, which takes minutes on a small server.
+std::vector<std::string> zig_flags(const Job& job, const char* driver)
 {
-    return { "-target", "wasm32-wasi", "-O3", "-mexec-model=reactor", "-Wl,-z,stack-size=65536" };
+    return { text(tool(job, "zig/zig")), driver, "-target", "wasm32-wasi", "-O3", "-mexec-model=reactor" };
 }
 
-std::vector<std::string> link(const Job& job, const char* driver, const std::vector<std::string>& more)
+// Compiles each file, all of them, so that every file's errors are told.
+bool objects(const Job& job, const char* driver, const std::vector<std::string>& flags,
+    const std::vector<std::string>& files, const fs::path& in, std::vector<std::string>& made)
 {
-    std::vector<std::string> command { text(tool(job, "zig/zig")), driver };
-    for (const auto& f : zigFlags())
-        command.push_back(f);
-    command.insert(command.end(), { "-s", "-Wl,--no-entry" });
+    bool ok = true;
+    for (const auto& file : files) {
+        auto command = zig_flags(job, driver);
+        command.insert(command.end(), flags.begin(), flags.end());
+        // Named after its file, which is what a linker's message then says. A folder each: two may be called alike.
+        const fs::path folder = job.work / ("object-" + std::to_string(made.size()));
+        fs::create_directories(folder);
+        const fs::path object = folder / (fs::u8path(file).stem().u8string() + ".o");
+        made.push_back(text(object.lexically_relative(job.work))); // the linker runs there
+        command.insert(command.end(), { "-c", "-o", text(object), file });
+        ok = RUN(job, command, in) && ok;
+    }
+    return ok;
+}
+
+// What `zig cc` would pass its linker, with the libraries named: `c` or `cpp`.
+bool link(const Job& job, const std::string& kind, const std::vector<std::string>& made,
+    const std::vector<std::string>& more = {})
+{
+    const fs::path libraries = job.pack / "sysroot" / kind;
+    std::vector<std::string> command { text(tool(job, "zig/zig")), "wasm-ld", "--error-limit=0", "--export-memory",
+        "-s", "--stack-first", "--no-entry", "-z", "stack-size=65536", "--build-id=none", "-o",
+        text(job.work / "out.wasm") };
     command.insert(command.end(), more.begin(), more.end());
-    return command;
+    const auto add = [&](const char* name) {
+        if (!fs::is_regular_file(libraries / name))
+            give_up("the compiler pack is incomplete or too old: it has no sysroot/" + kind + "/" + name);
+        command.push_back(text(libraries / name));
+    };
+    for (const char* name : { "crt1-reactor.o", "libc.a", "libzigc.a" })
+        add(name);
+    if (kind == "cpp")
+        for (const char* name : { "libc++.a", "libc++abi.a" })
+            add(name);
+    command.insert(command.end(), made.begin(), made.end());
+    add("libcompiler_rt.a");
+    return RUN(job, command, job.work);
 }
 
 bool c_or_cpp(const Job& job, bool cpp)
 {
-    std::vector<std::string> more { "-I", text(job.pack / "lib"), "-I", text(job.pack / "lib/c") };
+    std::vector<std::string> flags { "-I", text(job.pack / "lib"), "-I", text(job.pack / "lib/c") };
     if (cpp)
-        more.insert(more.end(), { "-std=c++20", "-fno-exceptions", "-fno-rtti", "-I", text(job.pack / "lib/cpp") });
-    more.insert(more.end(), { "-o", text(job.work / "out.wasm") });
-    for (const auto& f : sources(job.source, cpp ? ".cpp" : ".c"))
-        more.push_back(f);
-    return RUN(job, link(job, cpp ? "c++" : "cc", more), job.source);
+        flags.insert(flags.end(), { "-std=c++20", "-fno-exceptions", "-fno-rtti", "-I", text(job.pack / "lib/cpp") });
+    std::vector<std::string> made;
+    return objects(job, cpp ? "c++" : "cc", flags, sources(job.source, cpp ? ".cpp" : ".c"), job.source, made)
+        && link(job, cpp ? "cpp" : "c", made);
 }
 
 bool zig(const Job& job)
@@ -366,8 +401,7 @@ bool d(const Job& job)
     for (const auto& f : sources(job.source, ".d"))
         compile.push_back(f);
     compile.push_back(text(job.pack / "lib/d/hafen.d"));
-    return RUN(job, compile, job.source)
-        && RUN(job, link(job, "cc", { "-o", text(job.work / "out.wasm"), text(object) }), job.work);
+    return RUN(job, compile, job.source) && link(job, "c", { text(object) });
 }
 
 bool nim(const Job& job)
@@ -392,14 +426,15 @@ bool nim(const Job& job)
     std::string code;
     for (const auto& f : files)
         code += read(f);
-    std::vector<std::string> more { "-I", text(job.pack / "nim/lib"), "-o", text(job.work / "out.wasm") };
-    // The functions of core/hafen_dsp.h that the module has. Zig's linker must be told each by name.
+    // The functions of core/hafen_dsp.h that the module has. The linker must be told each by name.
+    std::vector<std::string> exports;
     for (const char* name : { "prepare", "input", "output", "set_param", "process", "reset", "note_on", "note_off",
              "note_expression", "midi", "midi_out", "transport", "set_offline", "latency", "tail", "display" })
         if (code.find(std::string(", hafen_") + name + ")") != std::string::npos)
-            more.push_back(std::string("-Wl,--export=hafen_") + name);
-    more.insert(more.end(), files.begin(), files.end());
-    return RUN(job, link(job, "cc", more), job.work);
+            exports.push_back(std::string("--export=hafen_") + name);
+    std::vector<std::string> made;
+    return objects(job, "cc", { "-I", text(job.pack / "nim/lib") }, files, job.work, made)
+        && link(job, "c", made, exports);
 }
 
 // ---- a module's sections, for what TinyGo leaves to do and what no module may have ---------------

@@ -20,6 +20,9 @@ that runs them. A plugin looks for it in the `compilers` folder of its vendor's 
 macOS `~/Library/Application Support/<vendor>/compilers`), or where `HAFEN_COMPILERS` says.
 Rust has no Cargo and no third-party crates: the standard library and `hafen_dsp`.
 
+The pack carries the C and C++ libraries already built (`sysroot/`). Zig would otherwise build them
+from source on the first compile, which takes minutes on a small machine.
+
 `hafen-compile <pack> <language> <source folder> <out.wasm>` also works by itself, on a server
 for example. `python3 core/test/compile_test.py <hafen-compile> <pack>` builds and plays every
 starter with nothing but the pack.

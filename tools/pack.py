@@ -14,11 +14,13 @@ from rustup: the pack downloads its own, pinned like the other compilers.
 """
 import fnmatch
 import hashlib
+import os
 import platform
 import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -163,6 +165,37 @@ TARGETS = {"macos-arm64": "aarch64-macos.11.0", "linux-x86_64": "x86_64-linux-gn
            "windows-x86_64": "x86_64-windows-gnu"}
 
 
+# What `zig cc` links a module with, per language. It builds these from source the first time it needs
+# them; the pack carries them built, so that no compile has to.
+SYSROOT = {"c": ["crt1-reactor.o", "libc.a", "libzigc.a", "libcompiler_rt.a"]}
+SYSROOT["cpp"] = SYSROOT["c"] + ["libc++.a", "libc++abi.a"]
+
+
+def sysroot(out, name):
+    """Has zig build the libraries, into an empty cache, and takes them from it. The flags are those
+    of hafen-compile (core/compile/hafen_compile.cpp)."""
+    exe = ".exe" if name.startswith("windows") else ""
+    for kind, wanted in SYSROOT.items():
+        with tempfile.TemporaryDirectory() as temp:
+            temp = Path(temp)
+            source = temp / f"empty.{kind}"
+            source.write_text("", encoding="utf-8")
+            flags = ["-std=c++20", "-fno-exceptions", "-fno-rtti"] if kind == "cpp" else []
+            cache = str(temp / "cache")
+            subprocess.run([out / "zig" / f"zig{exe}", "c++" if kind == "cpp" else "cc", "-target", "wasm32-wasi",
+                            "-O3", "-mexec-model=reactor", "-s", "-Wl,--no-entry", *flags, "-o", temp / "empty.wasm",
+                            source], check=True, cwd=temp,
+                           env={**os.environ, "ZIG_GLOBAL_CACHE_DIR": cache, "ZIG_LOCAL_CACHE_DIR": cache})
+            folder = out / "sysroot" / kind
+            folder.mkdir(parents=True)
+            for library in wanted:
+                # Zig may keep the same file twice: as it made it, and as it hands it on.
+                found = list((temp / "cache").rglob(library))
+                if len({f.read_bytes() for f in found}) != 1:
+                    sys.exit(f"sysroot/{kind}: zig made {len(found)} files called {library}, not one and the same")
+                shutil.copy2(found[0], folder / library)
+
+
 def compile_program(out, name):
     exe = ".exe" if name.startswith("windows") else ""
     command = [TOOLS / "zig" / f"zig{exe}", "c++", "-target", TARGETS[name], "-std=c++17", "-O2", "-s",
@@ -193,6 +226,7 @@ def main():
     shutil.copy2(ROOT / "languages" / "go" / "libm.go", out / "lib" / "go" / "libm.go")
 
     compile_program(out, name)
+    sysroot(out, name)
     if option("--sign"):
         sign(out, option("--sign"))
     if option("--notarize"):

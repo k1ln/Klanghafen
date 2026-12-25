@@ -62,6 +62,10 @@ def main():
                 report(result.get("ok", False), f"{language}/{starter} compiles and plays",
                        played.stdout + played.stderr)
 
+        # The C and C++ libraries come built with the pack: no compile may build them again.
+        built = [p.name for p in (Path(cache) / "zig").rglob("*") if p.name in ("libc.a", "libc++.a")]
+        report(not built, "no compile builds the C library itself", " ".join(built))
+
         # Code that reaches out while it compiles.
         secret = temp / "secret.txt"
         secret.write_text("TOPSECRET")
