@@ -13,11 +13,19 @@
 //   "compile-result" n         -> {"done": false}, or {"done": true, "ok": ..., "log": "<base64>",
 //                                  "wasm": "<base64>"}. The compiler runs as a program of its own.
 #pragma once
+#include <filesystem>
 #include <string>
+#include <vector>
 
 namespace hafen::services {
 
 // False if `op` is none of these.
 bool fromPage(const std::string& op, const std::string& text, std::string& answer);
+
+// The user's folder, and the file this code is in: the plugin, not the program that loaded it.
+std::filesystem::path home();
+std::filesystem::path ownFile();
+// Runs a program to its end, with what it says. True if it succeeded. For any thread.
+bool run(const std::vector<std::filesystem::path>& command, std::string& said);
 
 } // namespace hafen::services

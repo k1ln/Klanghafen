@@ -57,6 +57,20 @@ it than loudness.
 A page that shows someone else's HTML puts it in a frame with `sandbox="allow-scripts"`. Such a
 frame cannot call the plugin: your page decides what to pass on.
 
+## A product from your app
+
+```js
+const { ok, message } = await hafen.exportProduct({ name: 'Warm Room', vendor: 'Me', document: text });
+```
+
+makes a copy of the plugin with that name and its own ids, in a new folder on the desktop. It
+starts with the code and knob values it has now and with `text` as its document, so your page can
+show only the product there. It takes the formats that are installed (VST3, Audio Unit, CLAP) and
+leaves out the compiler pack. The copy keeps its settings, files and user presets to itself,
+under its vendor and name. On a Mac it is signed with the Developer ID in the keychain, or for
+that Mac only; it is not notarized. A plugin that is one file (CLAP on Windows and Linux) cannot
+be copied.
+
 ## Taking over an existing plugin
 
 These are for a plugin.json with a pool.

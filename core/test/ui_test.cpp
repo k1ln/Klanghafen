@@ -60,6 +60,84 @@ bool run(const char* what, hafen::ui::Callbacks callbacks, const std::atomic<boo
     return ok;
 }
 
+#if CHOC_APPLE
+// A host that plays notes from the keyboard, like FL Studio: it handles keys in its own window.
+int hostReleases = 0;
+
+// A key is released while the page has the keyboard: the host's window, the page and a sandboxed
+// frame in the page all have to hear of it.
+bool keyReleases()
+{
+    using choc::objc::call;
+    using choc::objc::callClass;
+    static const char* const page = R"(<!DOCTYPE html><meta charset="utf-8"><script src="hafen.js"></script>
+<iframe sandbox="allow-scripts" srcdoc="<script>addEventListener('message', e => parent.postMessage(e.data, '*'));
+parent.postMessage('ready', '*')</script>"></iframe><script>
+  let inPage = false, inFrame = false;
+  const tell = () => { if (inPage && inFrame) hafen.savePreset('released'); };
+  addEventListener('keyup', e => { if (e.key === 'a' && e.code === 'KeyA') { inPage = true; tell(); } });
+  addEventListener('message', e => {
+    if (e.data === 'ready') hafen.savePreset('ready');
+    else if (e.data.hafen === 'keyup' && e.data.code === 'KeyA') { inFrame = true; tell(); }
+  });
+</script>)";
+
+    bool ready = false, heard = false, sent = false, ok = false;
+    hafen::ui::Callbacks callbacks;
+    callbacks.file = [](const std::string& path) -> std::optional<hafen::ui::File> {
+        if (path == "/" || path == "/index.html")
+            return hafen::ui::File { page, "text/html" };
+        return hafen::ui::file(path);
+    };
+    callbacks.call = [&](const std::string& op, int, double, const std::string& text) {
+        if (op == "params")
+            return std::string(testInfo);
+        if (op == "preset-save") {
+            ready = ready || text == "ready";
+            heard = heard || text == "released";
+        }
+        return std::string("{\"values\":[0]}");
+    };
+
+    choc::ui::DesktopWindow window({ 100, 100, 420, 240 });
+    window.setVisible(true);
+    const id host = static_cast<id>(window.getWindowHandle());
+    const Class counting = objc_allocateClassPair(object_getClass(host), "HafenTestHostWindow", 0);
+    class_addMethod(counting, sel_registerName("keyUp:"),
+        reinterpret_cast<IMP>(+[](id, SEL, id) { ++hostReleases; }), "v@:@");
+    objc_registerClassPair(counting);
+    object_setClass(host, counting);
+
+    auto editor = hafen::ui::Editor::create(std::move(callbacks));
+    if (editor && editor->setParent(parentOf(window), 420, 240)) {
+        int ticks = 0;
+        choc::messageloop::Timer timer(50, [&] {
+            if (ready && !sent) {
+                sent = true;
+                call<BOOL>(host, "makeFirstResponder:", reinterpret_cast<id>(editor->window()));
+                const id event = callClass<id>("NSEvent",
+                    "keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:"
+                    "charactersIgnoringModifiers:isARepeat:keyCode:",
+                    static_cast<unsigned long>(11), choc::objc::CGPoint { 0, 0 }, static_cast<unsigned long>(0), 0.0,
+                    call<long>(host, "windowNumber"), static_cast<id>(nullptr), choc::objc::getNSString("a"),
+                    choc::objc::getNSString("a"), static_cast<BOOL>(false), static_cast<unsigned short>(0));
+                call<void>(callClass<id>("NSApplication", "sharedApplication"), "postEvent:atStart:", event,
+                    static_cast<BOOL>(false));
+            }
+            ok = heard && hostReleases > 0;
+            if (ok || ++ticks > 400)
+                choc::messageloop::stop();
+            return true;
+        });
+        choc::messageloop::run();
+    }
+    std::printf("%s a released key reaches the host, the page and its frames (host %d, page and frame %d)\n",
+        ok ? "ok  " : "FAIL", hostReleases, static_cast<int>(heard));
+    std::fflush(stdout);
+    return ok;
+}
+#endif
+
 } // namespace
 
 int main()
@@ -104,5 +182,8 @@ int main()
         return std::string("{\"values\":[-6.0]}");
     };
     failures += !run("ui/index.html loads and connects", std::move(real), polled);
+#if CHOC_APPLE
+    failures += !keyReleases();
+#endif
     return failures;
 }

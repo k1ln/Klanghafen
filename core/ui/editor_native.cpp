@@ -14,6 +14,41 @@
 namespace hafen::ui {
 namespace {
 
+#if CHOC_APPLE
+// A released key as the page's KeyboardEvent names it: its code (of the key's place on a US
+// keyboard, by macOS's key number) and its letter. Empty for keys that are not for typing.
+std::string releasedInPage(unsigned short number, const std::string& typed)
+{
+    static constexpr struct { unsigned short number; const char* code; char key; } keys[] = {
+        { 0, "KeyA", 'a' }, { 1, "KeyS", 's' }, { 2, "KeyD", 'd' }, { 3, "KeyF", 'f' }, { 4, "KeyH", 'h' },
+        { 5, "KeyG", 'g' }, { 6, "KeyZ", 'z' }, { 7, "KeyX", 'x' }, { 8, "KeyC", 'c' }, { 9, "KeyV", 'v' },
+        { 11, "KeyB", 'b' }, { 12, "KeyQ", 'q' }, { 13, "KeyW", 'w' }, { 14, "KeyE", 'e' }, { 15, "KeyR", 'r' },
+        { 16, "KeyY", 'y' }, { 17, "KeyT", 't' }, { 18, "Digit1", '1' }, { 19, "Digit2", '2' }, { 20, "Digit3", '3' },
+        { 21, "Digit4", '4' }, { 22, "Digit6", '6' }, { 23, "Digit5", '5' }, { 24, "Equal", '=' },
+        { 25, "Digit9", '9' }, { 26, "Digit7", '7' }, { 27, "Minus", '-' }, { 28, "Digit8", '8' },
+        { 29, "Digit0", '0' }, { 30, "BracketRight", ']' }, { 31, "KeyO", 'o' }, { 32, "KeyU", 'u' },
+        { 33, "BracketLeft", '[' }, { 34, "KeyI", 'i' }, { 35, "KeyP", 'p' }, { 37, "KeyL", 'l' },
+        { 38, "KeyJ", 'j' }, { 39, "Quote", '\'' }, { 40, "KeyK", 'k' }, { 41, "Semicolon", ';' },
+        { 42, "Backslash", '\\' }, { 43, "Comma", ',' }, { 44, "Slash", '/' }, { 45, "KeyN", 'n' },
+        { 46, "KeyM", 'm' }, { 47, "Period", '.' }, { 49, "Space", ' ' }, { 50, "Backquote", '`' },
+    };
+    for (const auto& k : keys)
+        if (k.number == number) {
+            // What this keyboard's layout types there, if that is a plain character.
+            const char key = typed.size() == 1 && typed[0] >= ' ' && typed[0] < 127 ? typed[0] : k.key;
+            const std::string escaped = key == '"' || key == '\\' ? std::string { '\\', key } : std::string { key };
+            // The page hears it, and is told to its frames: a sandboxed one can only be sent a message.
+            return "(function(key, code) {"
+                   "(document.activeElement || document).dispatchEvent("
+                   "new KeyboardEvent('keyup', { key, code, bubbles: true, cancelable: true }));"
+                   "for (const frame of document.querySelectorAll('iframe'))"
+                   " frame.contentWindow?.postMessage({ hafen: 'keyup', key, code }, '*');"
+                   "})(\"" + escaped + "\", \"" + k.code + "\");";
+        }
+    return {};
+}
+#endif
+
 // A frame inside the page can post to the native side too, past the sandbox it is in (on macOS
 // every frame has the message handler). So each call carries a secret only the page itself gets.
 std::string secret()
@@ -59,13 +94,21 @@ public:
     bool loaded() const { return view_->loadedOK(); }
 
 #if CHOC_APPLE
-    ~Native() override { choc::objc::call<void>(handle(), "removeFromSuperview"); }
+    ~Native() override
+    {
+        if (keys_) {
+            choc::objc::callClass<void>("NSEvent", "removeMonitor:", keys_);
+            choc::objc::call<void>(keys_, "release");
+        }
+        choc::objc::call<void>(handle(), "removeFromSuperview");
+    }
 
     bool setParent(void* window, int width, int height) override
     {
         const choc::objc::CGRect frame { { 0, 0 }, { static_cast<choc::objc::CGFloat>(width), static_cast<choc::objc::CGFloat>(height) } };
         choc::objc::call<void>(handle(), "setFrame:", frame);
         choc::objc::call<void>(static_cast<id>(window), "addSubview:", handle());
+        watchKeys();
         return true;
     }
 
@@ -90,6 +133,41 @@ public:
 
 private:
     id handle() const { return static_cast<id>(view_->getViewHandle()); }
+
+    // A WebView passes the keys it does not use on to the host's window when they go down, but keeps
+    // their release. A host that plays notes from the keyboard (FL Studio) then never ends them.
+    void watchKeys()
+    {
+        if (keys_)
+            return;
+        id (^released)(id) = ^id(id event) {
+            keyUp(event);
+            return event;
+        };
+        constexpr unsigned long long keyUps = 1ull << 11; // NSEventMaskKeyUp
+        keys_ = choc::objc::callClass<id>("NSEvent", "addLocalMonitorForEventsMatchingMask:handler:", keyUps, released);
+        if (keys_)
+            choc::objc::call<id>(keys_, "retain");
+    }
+
+    void keyUp(id event)
+    {
+        using choc::objc::call;
+        const id window = call<id>(handle(), "window");
+        if (!window || call<id>(event, "window") != window)
+            return;
+        const id focused = call<id>(window, "firstResponder");
+        if (!focused || !call<BOOL>(focused, "isKindOfClass:", choc::objc::callClass<id>("NSView", "class"))
+            || !call<BOOL>(focused, "isDescendantOf:", handle()))
+            return; // the key was not the page's
+        call<void>(window, "keyUp:", event);
+        const auto script = releasedInPage(call<unsigned short>(event, "keyCode"),
+            choc::objc::getString(call<id>(event, "charactersIgnoringModifiers")));
+        if (!script.empty())
+            view_->evaluateJavascript(script);
+    }
+
+    id keys_ = nullptr;
 #elif CHOC_WINDOWS
     bool setParent(void* window, int width, int height) override
     {

@@ -1,8 +1,11 @@
 // Lifecycle, parameters, state, latency, tail, offline rendering and the factory.
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <clap/clap.h>
@@ -20,7 +23,9 @@
 #include "files.h"
 #include "plugin.h"
 #include "presets.h"
+#include "product.h"
 #ifndef __wasm__
+#include "base64.h"
 #include "services.h"
 #endif
 #include "streams.h"
@@ -191,7 +196,25 @@ bool renderMode(const clap_plugin_t* p, clap_plugin_render_mode mode)
 const clap_plugin_render_t renderExtension { realtimeOnly, renderMode };
 
 // --- plugin
-bool init(const clap_plugin_t*) { return true; }
+bool stateLoad(const clap_plugin_t* plugin, const clap_istream_t* stream);
+
+// A product starts with its own code and knobs; a project's state comes after and wins.
+bool init(const clap_plugin_t* plugin)
+{
+    if (manifest::pool && product::identity()) {
+        const std::string state = product::state();
+        std::pair<const std::string*, std::size_t> at { &state, 0 };
+        const clap_istream_t stream { &at, [](const clap_istream_t* s, void* out, uint64_t size) -> int64_t {
+            auto& [from, done] = *static_cast<std::pair<const std::string*, std::size_t>*>(s->ctx);
+            const auto n = std::min<std::size_t>(size, from->size() - done);
+            std::memcpy(out, from->data() + done, n);
+            done += n;
+            return static_cast<int64_t>(n);
+        } };
+        stateLoad(plugin, &stream);
+    }
+    return true;
+}
 void destroy(const clap_plugin_t* p) { delete &self(p); }
 
 bool activate(const clap_plugin_t* p, double sampleRate, uint32_t, uint32_t)
@@ -294,7 +317,8 @@ const char* const features[] {
     : manifest::outputs[0].channels == 2 ? CLAP_PLUGIN_FEATURE_STEREO : CLAP_PLUGIN_FEATURE_SURROUND,
     nullptr };
 
-const clap_plugin_descriptor_t descriptor {
+// Not const: a copy made as a product has names of its own (product.h).
+clap_plugin_descriptor_t descriptor {
     CLAP_VERSION_INIT, manifest::id, manifest::name,
     manifest::vendor, "", "", "", manifest::version, "", features };
 
@@ -320,11 +344,12 @@ const clap_plugin_factory_t factory { pluginCount, pluginDescriptor, create };
 // What the VST3 wrapper is told: the vendor, and for a plugin replacing a JUCE one its class id.
 const clap_plugin_info_as_vst3_t* vst3Info(const clap_plugin_factory_as_vst3*, uint32_t index)
 {
-    static const clap_plugin_info_as_vst3_t info { manifest::vendor,
-        manifest::hasComponentId ? reinterpret_cast<const array_of_16_bytes*>(&manifest::componentId) : nullptr, nullptr };
+    static const clap_plugin_info_as_vst3_t info { descriptor.vendor,
+        manifest::hasComponentId && !product::identity()
+            ? reinterpret_cast<const array_of_16_bytes*>(&manifest::componentId) : nullptr, nullptr };
     return index == 0 ? &info : nullptr;
 }
-const clap_plugin_factory_as_vst3 vst3Factory { manifest::vendor, "", "", vst3Info };
+clap_plugin_factory_as_vst3 vst3Factory { manifest::vendor, "", "", vst3Info };
 
 } // namespace
 
@@ -352,6 +377,37 @@ std::unique_ptr<Engine> makeLoadedEngine([[maybe_unused]] const std::uint8_t* wa
 
 Gui& guiOf(const clap_plugin_t* p) { return self(p).gui; }
 
+#ifndef __wasm__
+namespace {
+
+// The copy starts with what a project would keep now, with `document` as the app's text.
+std::string exportProduct(const clap_plugin_t* p, const std::string& text)
+{
+    const auto first = text.find(' '), second = text.find(' ', first + 1);
+    std::optional<std::string> name, vendor, document;
+    if (first != std::string::npos && second != std::string::npos) {
+        name = fromBase64(text.substr(0, first));
+        vendor = fromBase64(text.substr(first + 1, second - first - 1));
+        document = fromBase64(text.substr(second + 1));
+    }
+    if (!name || !vendor || !document)
+        return "{\"error\":\"The export was not understood.\"}";
+    std::string state;
+    const clap_ostream_t stream { &state, [](const clap_ostream_t* s, const void* data, uint64_t size) -> int64_t {
+        static_cast<std::string*>(s->ctx)->append(static_cast<const char*>(data), size);
+        return static_cast<int64_t>(size);
+    } };
+    Plugin& s = self(p);
+    s.loaded.document.swap(*document);
+    const bool saved = stateSave(p, &stream);
+    s.loaded.document.swap(*document);
+    return saved ? product::start(*name, *vendor, std::move(state))
+                 : "{\"error\":\"The plugin's state could not be read.\"}";
+}
+
+} // namespace
+#endif
+
 ui::Callbacks uiCallbacks(const clap_plugin_t* p)
 {
     ui::Callbacks callbacks;
@@ -365,6 +421,10 @@ ui::Callbacks uiCallbacks(const clap_plugin_t* p)
 #ifndef __wasm__
             if (services::fromPage(op, text, answer))
                 return answer;
+            if (op == "export") // base64 of the name, the vendor and the app's text for the product
+                return exportProduct(p, text);
+            if (op == "export-result")
+                return product::result(id);
             if (op == "keep-alive") { // the page goes on running while its window is closed
                 s.gui.keep = id != 0;
                 return "{}";
@@ -411,7 +471,16 @@ ui::Callbacks uiCallbacks(const clap_plugin_t* p)
 
 } // namespace hafen
 
-bool hafenEntryInit(const char*) { return true; }
+bool hafenEntryInit(const char*)
+{
+    if (hafen::manifest::pool)
+        if (const auto* as = hafen::product::identity()) {
+            hafen::descriptor.id = as->id.c_str();
+            hafen::descriptor.name = as->name.c_str();
+            hafen::descriptor.vendor = hafen::vst3Factory.vendor = as->vendor.c_str();
+        }
+    return true;
+}
 void hafenEntryDeinit() {}
 const void* hafenEntryFactory(const char* id)
 {

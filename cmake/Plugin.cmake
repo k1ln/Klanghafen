@@ -65,7 +65,7 @@ function(hafen_add_plugin target)
 
     set(host ${HAFEN_ROOT}/core/host)
     add_library(${target}_impl STATIC ${host}/clap_plugin.cpp ${host}/process.cpp ${host}/ports.cpp ${host}/gui.cpp
-        ${host}/presets.cpp ${host}/user_presets.cpp ${host}/pool.cpp ${host}/services.cpp ${gen}/dsp_wasm.h)
+        ${host}/presets.cpp ${host}/user_presets.cpp ${host}/pool.cpp ${host}/services.cpp ${host}/product.cpp ${gen}/dsp_wasm.h)
     hafen_ui_files(${target}_impl ${ARG_DIR} ${gen} ${ARG_UI})
     if(MSVC) # names in plugin.json may be any language
         target_compile_options(${target}_impl PRIVATE /utf-8)

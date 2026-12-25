@@ -18,6 +18,7 @@
 //   await hafen.store.get(key), .set(key, value)  settings on this computer
 //   hafen.saveFile(name, text), hafen.openURL(url), hafen.keepAlive()
 //   await hafen.compilers()                       the languages of the installed compiler pack
+//   await hafen.exportProduct({ name, vendor, document })   a locked copy, a plugin of its own
 //   await hafen.compile(language, { 'main.c': source })  { ok, wasm, log }, for hafen.load
 //
 //   await hafen.presets()   { factory: [names], user: [names], canSave }
@@ -172,6 +173,16 @@
                 if (!done) continue;
                 const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
                 return { ok, log: new TextDecoder().decode(bytes(log)), wasm: ok ? bytes(wasm) : undefined };
+            }
+        },
+        // A locked copy of this plugin with a name of its own (core/host/product.h).
+        async exportProduct({ name, vendor = '', document }) {
+            const { job, error } = await call('export', 0, 0, [name, vendor, document].map(utf8).join(' '));
+            if (job === undefined) return { ok: false, message: error ?? 'Exporting works only in the plugin.' };
+            for (;;) {
+                await new Promise(resolve => setTimeout(resolve, 200));
+                const { done, ok, message } = await call('export-result', job);
+                if (done) return { ok, message };
             }
         },
         keepAlive: (yes = true) => call('keep-alive', yes ? 1 : 0),

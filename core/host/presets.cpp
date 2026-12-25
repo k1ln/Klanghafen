@@ -4,10 +4,18 @@
 #include <cstring>
 
 #include "plugin.h"
+#include "product.h"
 #include "user_presets.h"
 
 namespace hafen::presets {
 namespace {
+
+// User presets belong to a plugin, and an exported product is one of its own.
+const char* ownId()
+{
+    const auto* own = product::identity();
+    return own ? own->id.c_str() : manifest::id;
+}
 
 // Tells the host that all values may have changed, and that the project has to be saved.
 void changed(Plugin& s)
@@ -39,7 +47,7 @@ bool applyFactory(Params& params, std::size_t index)
 // Parameters the preset does not have get their default; ids the plugin lost are skipped.
 bool applyUser(Params& params, const std::string& name)
 {
-    const auto values = userpresets::load(manifest::id, name);
+    const auto values = userpresets::load(ownId(), name);
     if (!values)
         return false;
     for (std::size_t i = 0; i < Params::count; ++i)
@@ -78,7 +86,7 @@ struct Provider {
 
 const clap_preset_discovery_provider_descriptor_t* descriptor()
 {
-    static const std::string id = std::string(manifest::id) + ".presets";
+    static const std::string id = std::string(ownId()) + ".presets";
     static const clap_preset_discovery_provider_descriptor_t d {
         CLAP_VERSION_INIT, id.c_str(), manifest::name, "Klanghafen" };
     return &d;
@@ -98,7 +106,7 @@ bool providerMetadata(const clap_preset_discovery_provider_t*, uint32_t kind, co
 {
     if (kind != CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN)
         return false;
-    const clap_universal_plugin_id_t plugin { "clap", manifest::id };
+    const clap_universal_plugin_id_t plugin { "clap", ownId() };
     for (std::size_t i = 0; i < manifest::presets.size(); ++i) {
         if (!receiver->begin_preset(receiver, manifest::presets[i].name, keyOf(i).c_str()))
             break;
@@ -165,15 +173,15 @@ Answer page(Params& params, const std::string& op, bool user, const std::string&
         userpresets::Values values;
         for (std::size_t i = 0; i < Params::count; ++i)
             values.emplace_back(manifest::params[i].id, params.get(i));
-        ok = userpresets::save(manifest::id, name, values);
+        ok = userpresets::save(ownId(), name, values);
     } else if (op == "preset-delete") {
-        ok = userpresets::remove(manifest::id, name);
+        ok = userpresets::remove(ownId(), name);
     }
 
     std::vector<std::string> factoryNames;
     for (std::size_t i = 0; i < manifest::presets.size(); ++i)
         factoryNames.emplace_back(manifest::presets[i].name);
-    out.json = "{\"factory\":" + list(factoryNames) + ",\"user\":" + list(userpresets::list(manifest::id))
+    out.json = "{\"factory\":" + list(factoryNames) + ",\"user\":" + list(userpresets::list(ownId()))
         + ",\"canSave\":" + (userpresets::available() ? "true" : "false") + ",\"ok\":" + (ok ? "true" : "false") + "}";
     return out;
 }

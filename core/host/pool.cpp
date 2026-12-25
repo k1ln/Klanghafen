@@ -14,6 +14,7 @@
 #endif
 #include "base64.h"
 #include "plugin.h"
+#include "product.h"
 #include "streams.h"
 
 namespace hafen::pool {
@@ -162,7 +163,8 @@ bool replace(Plugin& s, std::vector<std::uint8_t> wasm, std::string description)
 
 std::string paramsJson(const Plugin& s)
 {
-    std::string out = std::string("{\"name\":") + quote(manifest::name) + ",\"instrument\":"
+    std::string out = std::string("{\"name\":") + quote(product::identity() ? product::identity()->name : std::string(manifest::name))
+        + ",\"instrument\":"
         + (manifest::instrument ? "true" : "false") + ",\"code\":" + std::to_string(s.loaded.version) + ",\"params\":[";
     bool first = true;
     for (std::size_t i = 0; i < Params::count; ++i) {

@@ -16,8 +16,18 @@ if (ok) await hafen.load(wasm, params);  // log has the compiler's messages
     python3 tools/pack.py --zip     # build/compilers, and build/compilers-<system>.tar.xz (.zip on Windows)
 
 It holds what plugins need of each compiler, the sound library and `hafen-compile`, the one program
-that runs them. A plugin looks for it in the `compilers` folder of its vendor's data folder (on
-macOS `~/Library/Application Support/<vendor>/compilers`), or where `HAFEN_COMPILERS` says.
+that runs them. A plugin looks for it, in this order:
+
+1. where `HAFEN_COMPILERS` says,
+2. inside itself (`Contents/Resources/compilers`) or in a folder `compilers` beside its file,
+3. in the `compilers` folder of its vendor's data folder (on macOS
+   `~/Library/Application Support/<vendor>/compilers`).
+
+To ship them with the plugin, so that there is nothing else to install:
+
+    python3 tools/bundle_compilers.py build/compilers "build/plugins/My Synth.vst3" ...
+
+Each bundle then carries about 1.1 GB.
 Rust has no Cargo and no third-party crates: the standard library and `hafen_dsp`.
 
 The pack carries the C and C++ libraries already built (`sysroot/`). Zig would otherwise build them

@@ -4,6 +4,7 @@
     python3 tools/setup.py          # first: downloads the compilers into build/tools
     python3 tools/pack.py           # build/compilers, the pack of this system
     python3 tools/pack.py --zip     # and build/compilers-<system>.tar.xz (.zip on Windows)
+    python3 tools/pack.py --languages c,rust    # only these, in build/compilers-c-rust
 
 On a Mac, for others to use it: every program signed, and the pack notarized by Apple.
 
@@ -54,6 +55,9 @@ LEAVE_OUT = {
                  "bin/wasm-merge*", "bin/wasm-ctor-eval*", "bin/wasm-as*", "bin/wasm-dis*", "bin/wasm-shell*",
                  "bin/wasm-emscripten*", "bin/wasm-split*", "lib/*.a", "lib/cmake"],
 }
+# The tools each language needs.
+NEEDS = {"c": ["zig"], "cpp": ["zig"], "rust": ["rust"], "zig": ["zig"], "go": ["go", "tinygo", "binaryen"],
+         "nim": ["nim", "zig"], "d": ["ldc", "zig"]}
 # Of zig's C headers, the ones for wasm.
 ZIG_HEADERS = ("generic-musl", "wasm-wasi-musl")
 RUST_LEAVE_OUT = ["share", "libexec", "etc", "bin/rustdoc*", "bin/rust-gdb*", "bin/rust-lldb*",
@@ -147,6 +151,8 @@ LICENSE.md.
 
 def licenses(out):
     for tool, (url, sha256) in LICENSES.items():
+        if not (out / tool).is_dir():
+            continue
         path = TOOLS / "downloads" / f"{tool}-{sha256[:8]}-LICENSE"
         if not path.exists():
             part = path.with_name(path.name + ".part")
@@ -171,11 +177,12 @@ SYSROOT = {"c": ["crt1-reactor.o", "libc.a", "libzigc.a", "libcompiler_rt.a"]}
 SYSROOT["cpp"] = SYSROOT["c"] + ["libc++.a", "libc++abi.a"]
 
 
-def sysroot(out, name):
+def sysroot(out, name, kinds):
     """Has zig build the libraries, into an empty cache, and takes them from it. The flags are those
     of hafen-compile (core/compile/hafen_compile.cpp)."""
     exe = ".exe" if name.startswith("windows") else ""
-    for kind, wanted in SYSROOT.items():
+    for kind in kinds:
+        wanted = SYSROOT[kind]
         with tempfile.TemporaryDirectory() as temp:
             temp = Path(temp)
             source = temp / f"empty.{kind}"
@@ -209,15 +216,24 @@ def main():
     name = system()
     if name not in RUSTC:
         sys.exit(f"No compiler pack for {name} yet.")
-    missing = [tool for tool in LEAVE_OUT if not (TOOLS / tool).is_dir()]
+    chosen = option("--languages")
+    languages = chosen.split(",") if chosen else list(NEEDS)
+    if unknown := [one for one in languages if one not in NEEDS]:
+        sys.exit(f"No such language: {', '.join(unknown)}. There are: {', '.join(NEEDS)}")
+    tools = {tool for one in languages for tool in NEEDS[one]}
+    missing = [tool for tool in LEAVE_OUT if tool in tools and not (TOOLS / tool).is_dir()]
     if missing:
         sys.exit(f"Run tools/setup.py first: {', '.join(missing)} is missing.")
-    out = ROOT / "build" / "compilers"
+    label = "-" + "-".join(languages) if chosen else ""
+    out = ROOT / "build" / f"compilers{label}"
     shutil.rmtree(out, ignore_errors=True)
     keeps = {"zig": zig_keeps, "tinygo": tinygo_keeps}
     for tool, leave_out in LEAVE_OUT.items():
-        copy(TOOLS / tool, out / tool, leave_out, keeps.get(tool, lambda path: True))
-    rust(out / "rust", RUSTC[name])
+        if tool in tools:
+            copy(TOOLS / tool, out / tool, leave_out, keeps.get(tool, lambda path: True))
+    if "rust" in tools:
+        rust(out / "rust", RUSTC[name])
+    out.mkdir(parents=True, exist_ok=True)
     licenses(out)
 
     # What the compiled code is built against: the contract, the sound library and two helpers.
@@ -226,7 +242,8 @@ def main():
     shutil.copy2(ROOT / "languages" / "go" / "libm.go", out / "lib" / "go" / "libm.go")
 
     compile_program(out, name)
-    sysroot(out, name)
+    kinds = ["c"] if {"c", "nim", "d"} & set(languages) else []
+    sysroot(out, name, kinds + (["cpp"] if "cpp" in languages else []))
     if option("--sign"):
         sign(out, option("--sign"))
     if option("--notarize"):
@@ -234,7 +251,7 @@ def main():
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file() and not f.is_symlink())
     print(f"{out}: {size >> 20} MB")
     if "--zip" in sys.argv:
-        print(archive(out, name))
+        print(archive(out, name + label))
 
 
 def option(name):

@@ -1,5 +1,8 @@
 #include "services.h"
 
+#include "product.h"
+
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -7,6 +10,7 @@
 #include <iterator>
 #include <random>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include "base64.h"
@@ -18,6 +22,7 @@
 #include <shellapi.h>
 #else
 #include <csignal>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -29,7 +34,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-fs::path home()
+fs::path homeFolder()
 {
 #ifdef _WIN32
     if (const wchar_t* dir = _wgetenv(L"USERPROFILE"))
@@ -44,22 +49,24 @@ fs::path home()
 // The folder for all of a vendor's plugins. HAFEN_DATA_DIR: for tests.
 fs::path vendorFolder()
 {
+    // An exported product keeps to itself: not the settings, sounds or sign-in of the app it came from.
+    const auto* own = product::identity();
     if (const char* dir = std::getenv("HAFEN_DATA_DIR"))
-        return fs::u8path(dir);
+        return own ? fs::u8path(dir) / fs::u8path(own->vendor) : fs::u8path(dir);
     fs::path base;
 #ifdef _WIN32
     if (const wchar_t* data = _wgetenv(L"APPDATA"))
         base = data;
 #elif defined(__APPLE__)
-    if (!home().empty())
-        base = home() / "Library/Application Support";
+    if (!homeFolder().empty())
+        base = homeFolder() / "Library/Application Support";
 #else
     if (const char* data = std::getenv("XDG_CONFIG_HOME"); data && *data)
         base = fs::u8path(data);
-    else if (!home().empty())
-        base = home() / ".config";
+    else if (!homeFolder().empty())
+        base = homeFolder() / ".config";
 #endif
-    return base.empty() ? base : base / fs::u8path(manifest::vendor);
+    return base.empty() ? base : base / fs::u8path(own ? own->vendor : manifest::vendor);
 }
 
 // Where a store key lives: a file of this plugin, or with "@file" and "@folder/file" one that all
@@ -73,7 +80,7 @@ fs::path storeFile(const std::string& key)
         if (!userpresets::validName(key))
             return {};
         if (!std::getenv("HAFEN_DATA_DIR"))
-            base /= fs::u8path(manifest::name);
+            base /= fs::u8path(product::identity() ? product::identity()->name : std::string(manifest::name));
         return base / fs::u8path(key);
     }
     const auto slash = key.find('/');
@@ -144,23 +151,69 @@ std::string ok(bool yes) { return yes ? "{\"ok\":true}" : "{\"ok\":false}"; }
 constexpr const char* languages[] { "c", "cpp", "rust", "zig", "go", "nim", "d" };
 constexpr auto longest = std::chrono::minutes(5);
 
+// The file this code is in: the plugin, not the program that loaded it.
+fs::path thisFile()
+{
+#ifdef _WIN32
+    HMODULE module = nullptr;
+    wchar_t path[32768];
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&thisFile), &module)) {
+        const DWORD length = GetModuleFileNameW(module, path, 32768);
+        if (length > 0 && length < 32768)
+            return path;
+    }
+#else
+    Dl_info info {};
+    if (dladdr(reinterpret_cast<const void*>(&thisFile), &info) && info.dli_fname)
+        return fs::u8path(info.dli_fname);
+#endif
+    return {};
+}
+
+fs::path compiler(const fs::path& pack)
+{
+#ifdef _WIN32
+    return pack / "hafen-compile.exe";
+#else
+    return pack / "hafen-compile";
+#endif
+}
+
+// HAFEN_COMPILERS, else the pack inside the plugin's bundle or beside its file
+// (tools/bundle_compilers.py), else the one in the vendor's folder.
 fs::path pack()
 {
     if (const char* dir = std::getenv("HAFEN_COMPILERS"))
         return fs::u8path(dir);
+    std::error_code error;
+    const fs::path folder = thisFile().parent_path();
+    if (!folder.empty()) {
+        const fs::path bundle = folder.parent_path(); // Contents, with the file in MacOS or <arch>
+        const fs::path inside = bundle.filename() == "Contents" ? bundle / "Resources" / "compilers" : fs::path();
+        for (const fs::path& own : { inside, folder / "compilers" })
+            if (!own.empty() && fs::is_regular_file(compiler(own), error))
+                return own;
+    }
     const fs::path base = vendorFolder();
     return base.empty() ? base : base / "compilers";
 }
 
 fs::path compileProgram()
 {
-#ifdef _WIN32
-    const fs::path program = pack() / "hafen-compile.exe";
-#else
-    const fs::path program = pack() / "hafen-compile";
-#endif
+    const fs::path program = compiler(pack());
     std::error_code error;
     return fs::is_regular_file(program, error) ? program : fs::path();
+}
+
+// A pack may hold only some languages (tools/pack.py --languages).
+bool has(const fs::path& pack, const std::string& language)
+{
+    const char* needed = language == "c" ? "sysroot/c" : language == "cpp" ? "sysroot/cpp"
+        : language == "rust" ? "rust" : language == "go" ? "tinygo" : language == "nim" ? "nim"
+        : language == "d" ? "ldc" : "zig";
+    std::error_code error;
+    return fs::is_directory(pack / needed, error);
 }
 
 struct Job {
@@ -363,6 +416,27 @@ std::string result(const std::string& text)
 
 } // namespace
 
+fs::path home() { return homeFolder(); }
+
+fs::path ownFile() { return thisFile(); }
+
+bool run(const std::vector<fs::path>& command, std::string& said)
+{
+    static std::atomic<unsigned> count { 0 };
+    std::error_code error;
+    const fs::path log = fs::temp_directory_path(error)
+        / ("hafen-run-" + std::to_string(std::random_device {}()) + "-" + std::to_string(++count) + ".txt");
+    Job job {};
+    if (!start(job, command, log))
+        return false;
+    int status = -1;
+    while (!ended(job, status))
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    said = contents(log, 20000);
+    fs::remove(log, error);
+    return status == 0;
+}
+
 bool fromPage(const std::string& op, const std::string& text, std::string& answer)
 {
     const auto space = text.find(' ');
@@ -389,8 +463,8 @@ bool fromPage(const std::string& op, const std::string& text, std::string& answe
         const auto name = fromBase64(first), bytes = fromBase64(rest);
         const char* test = std::getenv("HAFEN_DATA_DIR"); // tests leave the user's folders alone
         const fs::path folder = test ? fs::u8path(test) / "Documents"
-            : home().empty()         ? fs::path()
-                                     : home() / "Documents" / fs::u8path(manifest::vendor);
+            : homeFolder().empty()         ? fs::path()
+                                     : homeFolder() / "Documents" / fs::u8path(product::identity() ? product::identity()->vendor : std::string(manifest::vendor));
         fs::path file;
         bool done = name && bytes && !folder.empty() && userpresets::validName(*name);
         if (done) { // never over an earlier file
@@ -408,7 +482,8 @@ bool fromPage(const std::string& op, const std::string& text, std::string& answe
         answer = "{\"languages\":[";
         if (!compileProgram().empty())
             for (const char* language : languages)
-                answer += (answer.back() == '[' ? "" : ",") + quote(language);
+                if (has(pack(), language))
+                    answer += (answer.back() == '[' ? "" : ",") + quote(language);
         answer += "]}";
     } else if (op == "compile") {
         answer = compile(text);
