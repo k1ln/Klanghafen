@@ -13,10 +13,16 @@
 #ifndef __wasm__
 #include "dsp_wasm.h" // generated: the plugin's audio code
 #endif
+#ifdef HAFEN_APP
+#include "app.h"
+#endif
 #include "entry.h"
 #include "files.h"
 #include "plugin.h"
 #include "presets.h"
+#ifndef __wasm__
+#include "services.h"
+#endif
 #include "streams.h"
 #ifdef __wasm__
 #include "webview.h"
@@ -134,7 +140,13 @@ bool stateLoad(const clap_plugin_t* plugin, const clap_istream_t* stream)
 {
     char head[4];
     std::uint32_t count = 0;
-    if (!readAll(stream, head, sizeof head) || std::memcmp(head, magic, sizeof magic)
+    if (!readAll(stream, head, sizeof head))
+        return false;
+#ifdef HAFEN_APP
+    if (std::memcmp(head, magic, sizeof magic)) // not ours: what the plugin saved before
+        return pool::import(self(plugin), stream, { head, sizeof head });
+#endif
+    if (std::memcmp(head, magic, sizeof magic)
         || !readAll(stream, &count, sizeof count) || count > 4096)
         return false;
     std::vector<Entry> entries(count);
@@ -284,7 +296,7 @@ const char* const features[] {
 
 const clap_plugin_descriptor_t descriptor {
     CLAP_VERSION_INIT, manifest::id, manifest::name,
-    "Klanghafen", "", "", "", "0.1.0", "", features };
+    manifest::vendor, "", "", "", manifest::version, "", features };
 
 uint32_t pluginCount(const clap_plugin_factory_t*) { return 1; }
 const clap_plugin_descriptor_t* pluginDescriptor(const clap_plugin_factory_t*, uint32_t i)
@@ -305,6 +317,15 @@ const clap_plugin_t* create(const clap_plugin_factory_t*, const clap_host_t* hos
 }
 const clap_plugin_factory_t factory { pluginCount, pluginDescriptor, create };
 
+// What the VST3 wrapper is told: the vendor, and for a plugin replacing a JUCE one its class id.
+const clap_plugin_info_as_vst3_t* vst3Info(const clap_plugin_factory_as_vst3*, uint32_t index)
+{
+    static const clap_plugin_info_as_vst3_t info { manifest::vendor,
+        manifest::hasComponentId ? reinterpret_cast<const array_of_16_bytes*>(&manifest::componentId) : nullptr, nullptr };
+    return index == 0 ? &info : nullptr;
+}
+const clap_plugin_factory_as_vst3 vst3Factory { manifest::vendor, "", "", vst3Info };
+
 } // namespace
 
 std::unique_ptr<Engine> makeBuiltinEngine()
@@ -321,6 +342,10 @@ std::unique_ptr<Engine> makeLoadedEngine([[maybe_unused]] const std::uint8_t* wa
 #ifdef __wasm__
     return nullptr; // a WebCLAP cannot compile code
 #else
+#ifdef HAFEN_APP
+    if (auto engine = app::makeEngine(wasm, size))
+        return engine;
+#endif
     return makeWasmtimeEngine(wasm, size);
 #endif
 }
@@ -337,6 +362,14 @@ ui::Callbacks uiCallbacks(const clap_plugin_t* p)
         Plugin& s = self(p);
         if (op.rfind("preset", 0) != 0 && op != "note" && manifest::pool) {
             std::string answer;
+#ifndef __wasm__
+            if (services::fromPage(op, text, answer))
+                return answer;
+            if (op == "keep-alive") { // the page goes on running while its window is closed
+                s.gui.keep = id != 0;
+                return "{}";
+            }
+#endif
             if (pool::fromPage(s, op, id, value, text, answer)) {
                 if (op == "state") {
                     const std::string display = s.page.display();
@@ -350,7 +383,7 @@ ui::Callbacks uiCallbacks(const clap_plugin_t* p)
         if (op.rfind("preset", 0) == 0)
             return presets::fromPage(p, op, id != 0, text);
         if (op == "note" && (manifest::instrument || manifest::midiIn)) {
-            s.page.note(id, value); // id is the key, value the velocity
+            s.page.note(id, value, manifest::pool); // id is the key, value the velocity
             s.host->request_process(s.host); // it may be asleep
             return s.params.json();
         }
@@ -384,5 +417,7 @@ const void* hafenEntryFactory(const char* id)
 {
     if (!std::strcmp(id, CLAP_PLUGIN_FACTORY_ID))
         return &hafen::factory;
+    if (!std::strcmp(id, CLAP_PLUGIN_FACTORY_INFO_VST3))
+        return &hafen::vst3Factory;
     return hafen::presets::factory(id);
 }

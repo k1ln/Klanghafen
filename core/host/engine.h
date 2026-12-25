@@ -48,6 +48,10 @@ public:
     virtual int tail() { return 0; }
     // HAFEN_DISPLAY_SLOTS floats for the window. False without them.
     virtual bool display(float*) { return false; }
+    // Sound the window hands to the code, on the main thread before the engine plays. Capacity in
+    // frames per channel; 0: the code takes none. `planar`: all of one channel, then the next.
+    virtual int sampleCapacity() { return 0; }
+    virtual bool loadSample(const float* /*planar*/, int /*channels*/, int /*frames*/, float /*rate*/) { return false; }
 
 protected:
     // Flat channel numbers. nullptr if the module gave a bad address.

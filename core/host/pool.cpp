@@ -9,6 +9,10 @@
 #include <optional>
 #include <sstream>
 
+#ifdef HAFEN_APP
+#include "app.h"
+#endif
+#include "base64.h"
 #include "plugin.h"
 #include "streams.h"
 
@@ -97,24 +101,6 @@ std::string json(double value) // no locale in JSON
     return text;
 }
 
-std::optional<std::string> base64(const std::string& text)
-{
-    std::string out;
-    unsigned bits = 0, count = 0;
-    for (const char c : text) {
-        const int v = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26
-            : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : c == '=' ? -2 : -1;
-        if (v == -2)
-            break;
-        if (v < 0)
-            return std::nullopt;
-        bits = (bits << 6) | static_cast<unsigned>(v);
-        if ((count += 6) >= 8)
-            out += static_cast<char>((bits >> (count -= 8)) & 0xff);
-    }
-    return out;
-}
-
 template <class Extension>
 const Extension* hostExtension(const Plugin& s, const char* id)
 {
@@ -165,6 +151,7 @@ bool replace(Plugin& s, std::vector<std::uint8_t> wasm, std::string description)
     s.loaded.wasm = std::move(wasm);
     s.loaded.description = std::move(description);
     s.loaded.slots = std::move(*slots);
+    s.loaded.sample = {};
     defaults(s);
     const bool ok = offer(s);
     changed(s);
@@ -253,6 +240,9 @@ std::unique_ptr<Engine> build(Plugin& s, float sampleRate)
     auto engine = s.loaded.wasm.empty() ? makeBuiltinEngine() : makeLoadedEngine(s.loaded.wasm.data(), s.loaded.wasm.size());
     if (engine && !engine->prepare(sampleRate, layout()))
         engine.reset();
+    const Sample& sample = s.loaded.sample;
+    if (engine && sample.frames > 0)
+        engine->loadSample(sample.data.data(), sample.channels, sample.frames, sample.rate);
     return engine;
 }
 
@@ -291,10 +281,40 @@ bool fromPage(Plugin& s, const std::string& op, int id, double value, const std:
         answer = paramsJson(s);
     } else if (op == "state") {
         answer = valuesJson(s); // the caller closes the object
+    } else if (op == "sample-begin") { // id: channels, value: frames, text: their sample rate
+        auto engine = build(s, static_cast<float>(s.sampleRate));
+        const int capacity = engine ? engine->sampleCapacity() : 0;
+        const double rate = std::atof(text.c_str());
+        s.loaded.incoming.clear();
+        s.loaded.sample = {};
+        if (capacity > 0 && (id == 1 || id == 2) && value >= 1 && rate > 0)
+            s.loaded.sample = { id, static_cast<int>(std::min<double>(value, capacity)), static_cast<float>(rate), {} };
+        answer = "{\"capacity\":" + std::to_string(capacity) + "}";
+    } else if (op == "sample-data") { // the floats of one channel after the other, cut to `frames`
+        const auto part = fromBase64(text);
+        const Sample& sample = s.loaded.sample;
+        const std::size_t most = static_cast<std::size_t>(sample.channels) * static_cast<std::size_t>(sample.frames) * sizeof(float);
+        const bool ok = part && s.loaded.incoming.size() + part->size() <= most;
+        if (ok)
+            s.loaded.incoming += *part;
+        answer = ok ? "{\"ok\":true}" : "{\"ok\":false}";
+    } else if (op == "sample-end") {
+        Sample& sample = s.loaded.sample;
+        const std::size_t count = static_cast<std::size_t>(sample.channels) * static_cast<std::size_t>(sample.frames);
+        bool ok = count > 0 && s.loaded.incoming.size() == count * sizeof(float);
+        if (ok) {
+            sample.data.resize(count);
+            std::memcpy(sample.data.data(), s.loaded.incoming.data(), count * sizeof(float));
+            ok = offer(s); // a new engine with it; the old one plays until then
+        }
+        if (!ok)
+            sample = {};
+        s.loaded.incoming = {};
+        answer = ok ? "{\"ok\":true}" : "{\"ok\":false}";
     } else if (op == "document") {
         answer = "{\"document\":" + quote(s.loaded.document) + "}";
     } else if (op == "document-set") {
-        auto decoded = base64(text);
+        auto decoded = fromBase64(text);
         const bool ok = decoded && decoded->size() <= documentLimit;
         if (ok && *decoded != s.loaded.document) {
             s.loaded.document = std::move(*decoded);
@@ -304,8 +324,8 @@ bool fromPage(Plugin& s, const std::string& op, int id, double value, const std:
         answer = ok ? "{\"ok\":true}" : "{\"ok\":false}";
     } else if (op == "load") { // base64 of the module, a space, base64 of the description
         const auto space = text.find(' ');
-        const auto wasm = base64(text.substr(0, space));
-        const auto description = base64(space == std::string::npos ? "" : text.substr(space + 1));
+        const auto wasm = fromBase64(text.substr(0, space));
+        const auto description = fromBase64(space == std::string::npos ? "" : text.substr(space + 1));
         const bool ok = wasm && description && replace(s, { wasm->begin(), wasm->end() }, *description);
         answer = ok ? "{\"ok\":true}" : "{\"ok\":false}";
     } else {
@@ -315,7 +335,7 @@ bool fromPage(Plugin& s, const std::string& op, int id, double value, const std:
                                                  : 0;
         if (!type)
             return false;
-        const int i = Params::indexOf(id);
+        const int i = id >= 0 && id < static_cast<int>(Params::count) ? id : -1;
         if (i >= 0 && s.loaded.slots[static_cast<std::size_t>(i)].used && std::isfinite(value)) {
             const auto range = rangeOf(s.loaded.slots[static_cast<std::size_t>(i)]);
             s.params.fromUi(type, static_cast<std::size_t>(i), host(range, value));
@@ -369,24 +389,22 @@ bool save(const Plugin& s, const clap_ostream_t* stream)
         && writeChunk(stream, s.loaded.document.data(), s.loaded.document.size());
 }
 
-bool load(Plugin& s, const clap_istream_t* stream, const std::vector<std::pair<std::uint32_t, float>>& values)
+namespace {
+
+// Takes over the code of a loaded project. `values` are the host's 0..1, by slot.
+void restore(Plugin& s, std::vector<std::uint8_t> wasm, std::string description, std::string document,
+             const std::vector<std::pair<int, double>>& values)
 {
-    char head[4];
-    std::string description, document;
-    std::vector<std::uint8_t> wasm;
-    if (!readAll(stream, head, sizeof head) || std::memcmp(head, "CODE", 4)
-        || !readChunk(stream, description, descriptionLimit) || !readChunk(stream, wasm, wasmLimit)
-        || !readChunk(stream, document, documentLimit))
-        return false;
     // Code that cannot be run is kept all the same: saving the project again must not lose it.
     auto slots = parse(wasm.empty() ? std::string(manifest::builtin) : description);
     s.loaded.slots = slots.value_or(Slots(Params::count));
     s.loaded.wasm = std::move(wasm);
     s.loaded.description = std::move(description);
     s.loaded.document = std::move(document);
+    s.loaded.sample = {};
     defaults(s);
-    for (const auto& [id, value] : values)
-        if (const int i = Params::indexOf(id); i >= 0)
+    for (const auto& [i, value] : values)
+        if (i >= 0 && i < static_cast<int>(Params::count))
             s.params.set(static_cast<std::size_t>(i), value);
     if (!offer(s) && s.loaded.active) { // silence, not the previous project's sound
         auto swap = std::make_unique<Swap>();
@@ -396,6 +414,49 @@ bool load(Plugin& s, const clap_istream_t* stream, const std::vector<std::pair<s
         delete s.loaded.next.exchange(swap.release());
     }
     changed(s);
+}
+
+} // namespace
+
+#ifdef HAFEN_APP
+bool import(Plugin& s, const clap_istream_t* stream, const std::string& head)
+{
+    std::string state = head;
+    char chunk[65536];
+    for (;;) {
+        const auto n = stream->read(stream, chunk, sizeof chunk);
+        if (n < 0 || state.size() > documentLimit + wasmLimit)
+            return false;
+        if (!n)
+            break;
+        state.append(chunk, static_cast<std::size_t>(n));
+    }
+    app::Imported in;
+    if (!app::importState(state, in))
+        return false;
+    const auto slots = parse(in.description).value_or(Slots(Params::count));
+    std::vector<std::pair<int, double>> values;
+    for (const auto& [i, value] : in.values)
+        if (i >= 0 && i < static_cast<int>(Params::count) && std::isfinite(value))
+            values.emplace_back(i, host(rangeOf(slots[static_cast<std::size_t>(i)]), value));
+    restore(s, std::move(in.wasm), std::move(in.description), std::move(in.document), values);
+    return true;
+}
+#endif
+
+bool load(Plugin& s, const clap_istream_t* stream, const std::vector<std::pair<std::uint32_t, float>>& values)
+{
+    char head[4];
+    std::string description, document;
+    std::vector<std::uint8_t> wasm;
+    if (!readAll(stream, head, sizeof head) || std::memcmp(head, "CODE", 4)
+        || !readChunk(stream, description, descriptionLimit) || !readChunk(stream, wasm, wasmLimit)
+        || !readChunk(stream, document, documentLimit))
+        return false;
+    std::vector<std::pair<int, double>> bySlot;
+    for (const auto& [id, value] : values)
+        bySlot.emplace_back(Params::indexOf(id), value);
+    restore(s, std::move(wasm), std::move(description), std::move(document), bySlot);
     return true;
 }
 

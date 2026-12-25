@@ -30,6 +30,11 @@ public:
     // The host's window: NSView* on macOS, HWND on Windows, an X11 window id on Linux.
     virtual bool setParent(void* window, int width, int height) = 0;
     virtual void setVisible(bool visible) = 0;
+    // Takes the view out of the host's window but keeps the page running; setParent shows it
+    // again. False where that cannot be done.
+    virtual bool detach() { return false; }
+    // A new size from the host, after setParent.
+    virtual void resize(int /*width*/, int /*height*/) {}
 
     // After setParent: the editor's own view, the same kind of handle. 0 if there is none.
     virtual std::uintptr_t window() = 0;

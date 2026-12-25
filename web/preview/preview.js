@@ -197,8 +197,9 @@ window.addEventListener('message', async ({ source: from, origin, data }) => {
             const wanted = preset.values[p.name] ?? p.default ?? 0;
             set(p.id, typeof wanted === 'string' ? p.labels.indexOf(wanted) : wanted);
         }
-    const result = op === 'load' || op.startsWith('document') // replaceable code: only in the plugin
-        ? { ok: false, document: '' }
+    // Replaceable code and what only an app needs: only in the plugin.
+    const result = /^(load|document|sample|store|file|open|keep|compile)/.test(op)
+        ? { ok: false, document: '', value: null, capacity: 0 }
         : op === 'params'
         ? { name: plugin.name, instrument: plugin.type === 'instrument', params: plugin.params }
         : op.startsWith('preset')

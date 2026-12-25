@@ -14,6 +14,11 @@
 //   await hafen.document(), hafen.setDocument(text)  the app's own text in the DAW project
 //   hafen.onCode(() => ...)         the code changed: hafen.info() has the new parameters. Without
 //                                   a listener the page reloads.
+//   await hafen.loadSample(channels, sampleRate)  sound for the code, a Float32Array per channel
+//   await hafen.store.get(key), .set(key, value)  settings on this computer
+//   hafen.saveFile(name, text), hafen.openURL(url), hafen.keepAlive()
+//   await hafen.compilers()                       the languages of the installed compiler pack
+//   await hafen.compile(language, { 'main.c': source })  { ok, wasm, log }, for hafen.load
 //
 //   await hafen.presets()   { factory: [names], user: [names], canSave }
 //   await hafen.loadPreset(name, user), hafen.savePreset(name), hafen.deletePreset(name)
@@ -131,6 +136,45 @@
             loading = false;
             return result;
         },
+        // Sound for code that takes it: a Float32Array per channel, at most two.
+        async loadSample(channels, sampleRate) {
+            const count = Math.min(2, channels.length), frames = channels[0]?.length ?? 0;
+            const { capacity } = await call('sample-begin', count, frames, String(sampleRate));
+            if (!capacity || !frames) return { ok: false, capacity: capacity ?? 0, frames: 0 };
+            const kept = Math.min(frames, capacity), step = 0x40000;
+            for (const channel of channels.slice(0, count))
+                for (let at = 0; at < kept; at += step) {
+                    const part = channel.slice(at, Math.min(at + step, kept));
+                    await call('sample-data', 0, 0, base64(new Uint8Array(part.buffer)));
+                }
+            return { ...await call('sample-end'), capacity, frames: kept };
+        },
+        // Plugins with a pool are apps: they keep settings, save files and open links.
+        store: {
+            async get(key) {
+                const { value } = await call('store-get', 0, 0, utf8(key));
+                return value === null || value === undefined ? null
+                    : new TextDecoder().decode(Uint8Array.from(atob(value), c => c.charCodeAt(0)));
+            },
+            set: (key, value) => call('store-set', 0, 0, `${utf8(key)} ${utf8(value ?? '')}`),
+        },
+        saveFile: (name, text) => call('file-save', 0, 0, `${utf8(name)} ${utf8(text)}`),
+        openURL: url => call('open-url', 0, 0, url),
+        compilers: async () => (await call('compilers')).languages ?? [],
+        // `files` is { name: source text }. The answer comes when the compiler is done.
+        async compile(language, files) {
+            const parts = Object.entries(files).map(([name, text]) => `${utf8(name)} ${utf8(text)}`);
+            const { job, error } = await call('compile', 0, 0, [language, ...parts].join(' '));
+            if (job === undefined) return { ok: false, log: error ?? 'Compiling works only in the plugin.' };
+            for (;;) {
+                await new Promise(resolve => setTimeout(resolve, 200));
+                const { done, ok, log, wasm } = await call('compile-result', 0, 0, String(job));
+                if (!done) continue;
+                const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+                return { ok, log: new TextDecoder().decode(bytes(log)), wasm: ok ? bytes(wasm) : undefined };
+            }
+        },
+        keepAlive: (yes = true) => call('keep-alive', yes ? 1 : 0),
         document: async () => (await call('document')).document,
         setDocument: text => call('document-set', 0, 0, utf8(text)),
         end(id) { held.delete(id); call('end', id); },

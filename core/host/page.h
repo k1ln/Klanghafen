@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 #include "hafen_dsp.h"
@@ -17,16 +18,21 @@ namespace hafen {
 
 class Page {
 public:
-    // Main thread. velocity 0..1; 0 lets the key go.
-    void note(int key, double velocity)
+    // Main thread. velocity 0..1; 0 lets the key go. asGiven: the number reaches the code unchanged,
+    // for apps whose pages and code agree on more than loudness (plugins with a pool).
+    void note(int key, double velocity, bool asGiven = false)
     {
         if (key < 0 || key > 127 || !std::isfinite(velocity))
             return;
-        const int v = velocity > 0 ? std::max(1, static_cast<int>(std::lround(std::min(velocity, 1.0) * 127))) : 0;
+        float v = velocity > 0 ? static_cast<float>(std::min(velocity, 1.0e9)) : 0.0f;
+        if (!asGiven && v > 0) // the steps of MIDI
+            v = static_cast<float>(std::max(1, static_cast<int>(std::lround(std::min(v, 1.0f) * 127)))) / 127.0f;
+        std::uint32_t bits;
+        std::memcpy(&bits, &v, sizeof bits);
         const auto at = written_.load(std::memory_order_relaxed);
         if (at - read_.load(std::memory_order_acquire) >= queue_.size())
             return; // audio is not running
-        queue_[at % queue_.size()] = static_cast<std::uint16_t>(key << 8 | v);
+        queue_[at % queue_.size()] = static_cast<std::uint64_t>(key) << 32 | bits;
         held_[static_cast<std::size_t>(key)] = v > 0;
         written_.store(at + 1, std::memory_order_release);
     }
@@ -45,10 +51,11 @@ public:
         const auto at = read_.load(std::memory_order_relaxed);
         if (at == written_.load(std::memory_order_acquire))
             return false;
-        const std::uint16_t next = queue_[at % queue_.size()];
+        const std::uint64_t next = queue_[at % queue_.size()];
         read_.store(at + 1, std::memory_order_release);
-        key = next >> 8;
-        velocity = static_cast<float>(next & 0xff) / 127.0f;
+        key = static_cast<int>(next >> 32);
+        const auto bits = static_cast<std::uint32_t>(next);
+        std::memcpy(&velocity, &bits, sizeof velocity);
         return true;
     }
 
@@ -100,7 +107,7 @@ public:
 private:
     std::array<std::atomic<float>, HAFEN_DISPLAY_SLOTS> display_ {};
     std::atomic<bool> hasDisplay_ { false };
-    std::array<std::uint16_t, 256> queue_ {};
+    std::array<std::uint64_t, 256> queue_ {};
     std::atomic<unsigned> written_ { 0 }, read_ { 0 };
     std::array<bool, 128> held_ {}; // main thread only
     std::array<std::atomic<float>, 2> peak_ {};

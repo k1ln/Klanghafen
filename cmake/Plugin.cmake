@@ -50,7 +50,12 @@ endif()
 #                  AU_TYPE <aufx|aumf|aumu> DIR <plugin folder> GENERATED <folder with plugin_manifest.h>
 #                  [POOL <n>]) n > 0: replaceable code; CLAP, VST3, AU and AAX only
 function(hafen_add_plugin target)
-    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "WASM;WASM_TARGET;ID;NAME;AU_CODE;AU_TYPE;DIR;GENERATED;POOL" "")
+    cmake_parse_arguments(PARSE_ARGV 1 ARG ""
+        "WASM;WASM_TARGET;ID;NAME;AU_CODE;AU_TYPE;DIR;GENERATED;POOL;VERSION;AU_MANUFACTURER;AU_MANUFACTURER_NAME;OUTPUT_NAME;JUCE"
+        "NATIVE;UI")
+    if(NOT ARG_OUTPUT_NAME)
+        set(ARG_OUTPUT_NAME ${target})
+    endif()
 
     # The module is compiled into the binary: a .clap on Windows and Linux is a single file.
     set(gen ${ARG_GENERATED})
@@ -60,8 +65,8 @@ function(hafen_add_plugin target)
 
     set(host ${HAFEN_ROOT}/core/host)
     add_library(${target}_impl STATIC ${host}/clap_plugin.cpp ${host}/process.cpp ${host}/ports.cpp ${host}/gui.cpp
-        ${host}/presets.cpp ${host}/user_presets.cpp ${host}/pool.cpp ${gen}/dsp_wasm.h)
-    hafen_ui_files(${target}_impl ${ARG_DIR} ${gen})
+        ${host}/presets.cpp ${host}/user_presets.cpp ${host}/pool.cpp ${host}/services.cpp ${gen}/dsp_wasm.h)
+    hafen_ui_files(${target}_impl ${ARG_DIR} ${gen} ${ARG_UI})
     if(MSVC) # names in plugin.json may be any language
         target_compile_options(${target}_impl PRIVATE /utf-8)
     endif()
@@ -73,6 +78,13 @@ function(hafen_add_plugin target)
         target_compile_definitions(${target}_impl PRIVATE HAFEN_DEV_WASM="${CMAKE_BINARY_DIR}/live/${live}")
     endif()
     set_target_properties(${target}_impl PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
+    if(ARG_NATIVE) # the plugin's own C++ (core/host/app.h)
+        foreach(source IN LISTS ARG_NATIVE)
+            target_sources(${target}_impl PRIVATE ${ARG_DIR}/${source})
+        endforeach()
+        target_compile_definitions(${target}_impl PRIVATE HAFEN_APP)
+        target_include_directories(${target}_impl PRIVATE ${choc_SOURCE_DIR})
+    endif()
 
     set(formats CLAP VST3)
     if(APPLE)
@@ -94,18 +106,22 @@ function(hafen_add_plugin target)
         TARGET_NAME ${target}
         IMPL_TARGET ${target}_impl
         ENTRY_SOURCE ${HAFEN_ROOT}/core/host/entry.cpp
-        OUTPUT_NAME ${target}
+        OUTPUT_NAME "${ARG_OUTPUT_NAME}"
         BUNDLE_IDENTIFIER ${ARG_ID}
-        BUNDLE_VERSION ${PROJECT_VERSION}
+        BUNDLE_VERSION ${ARG_VERSION}
         COPY_AFTER_BUILD FALSE # never install behind your back
         WINDOWS_FOLDER_VST3 TRUE
         PLUGIN_FORMATS ${formats}
         ASSET_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins
-        AUV2_MANUFACTURER_NAME "Klanghafen"
-        AUV2_MANUFACTURER_CODE "Klhf"
+        AUV2_MANUFACTURER_NAME "${ARG_AU_MANUFACTURER_NAME}"
+        AUV2_MANUFACTURER_CODE "${ARG_AU_MANUFACTURER}"
         AUV2_SUBTYPE_CODE "${ARG_AU_CODE}"
         AUV2_INSTRUMENT_TYPE "${ARG_AU_TYPE}"
         ${standalone})
+
+    if(ARG_JUCE AND TARGET ${target}_auv2) # read and write the state where JUCE's Audio Units keep it
+        target_compile_definitions(${target}_auv2 PRIVATE DICTIONARY_STREAM_FORMAT_JUCE=1)
+    endif()
 
     if(TARGET ${target}_aax) # as in Lv2.cmake: its import library must not collide with the CLAP's
         set_target_properties(${target}_aax PROPERTIES

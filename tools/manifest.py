@@ -80,6 +80,33 @@ def load(folder):
     if pool and m.get("presets"):
         fail('a plugin with a "pool" has no presets: its parameters come from the loaded code')
 
+    for key, default in (("vendor", "Klanghafen"), ("version", "0.1.0"), ("au_manufacturer", "Klhf"),
+                         ("au_manufacturer_name", ""), ("output_name", "")):
+        m.setdefault(key, default)
+        if not isinstance(m[key], str):
+            fail(f'"{key}" must be text')
+    m["au_manufacturer_name"] = m["au_manufacturer_name"] or m["vendor"]
+    if len(m["au_manufacturer"]) != 4 or not m["au_manufacturer"].isalnum():
+        fail('"au_manufacturer" must be four letters or digits')
+    more = m.setdefault("ui", [])  # folders whose files join the plugin's ui/, before ui/ of the framework
+    if not isinstance(more, list) or not all(isinstance(d, str) and (folder / d).is_dir() for d in more):
+        fail('"ui" must be a list of folders that exist')
+    if not isinstance(m.setdefault("resizable", False), bool):
+        fail('"resizable" must be true or false')
+    native = m.setdefault("native", [])  # C++ of the plugin's own, see core/host/app.h
+    for source in native:
+        if not (folder / source).is_file():
+            fail(f"no source file {folder / source}")
+    if native and not pool:
+        fail('"native" needs a "pool"')
+    # "juce": this plugin takes the place of one made with JUCE, so that DAW projects find it.
+    juce = m.get("juce")
+    if juce is not None:
+        codes = [juce.get("manufacturer", ""), juce.get("code", "")]
+        if not pool or not all(len(c) == 4 and c.isalnum() for c in codes) or not juce.get("param_prefix"):
+            fail('"juce" needs a "pool", a four letter "manufacturer" and "code", and a "param_prefix"')
+        m["au_manufacturer"], m["au_code"] = codes
+
     ids = set()
     params = m.setdefault("params", [])
     for p in params:
@@ -115,6 +142,23 @@ def load(folder):
     m.setdefault("midi_in", m["type"] == "instrument")
     m.setdefault("midi_out", False)
     return m
+
+
+def juce_hash(text):
+    """JUCE's String::hashCode, kept positive: the number a DAW knows a JUCE parameter by."""
+    value = 0
+    for ch in text:
+        value = (value * 31 + ord(ch)) & 0xFFFFFFFF
+    return value & 0x7FFFFFFF
+
+
+def juce_component_id(manufacturer, code):
+    """The 16 bytes of a JUCE plugin's VST3 class id, in the layout Windows uses: the form the
+    wrapper takes on every system."""
+    words = [0xABCDEF01, 0x9182FAEB, int.from_bytes(manufacturer.encode(), "big"), int.from_bytes(code.encode(), "big")]
+    data = [b for word in words for b in word.to_bytes(4, "big")]
+    data[0:8] = [data[3], data[2], data[1], data[0], data[5], data[4], data[7], data[6]]
+    return ", ".join(f"0x{b:02X}" for b in data)
 
 
 def lv2_ports(m):
@@ -157,6 +201,13 @@ def header(m):
                        ("midiOut", m["midi_out"])):
         lines.append(f"inline constexpr bool {key} = {'true' if value else 'false'};")
     lines.append(f"inline constexpr int windowWidth = {m['window'][0]}, windowHeight = {m['window'][1]};")
+    lines.append(f"inline constexpr const char* vendor = {c(m['vendor'])};")
+    lines.append(f"inline constexpr bool resizable = {'true' if m['resizable'] else 'false'};")
+    lines.append(f"inline constexpr const char* version = {c(m['version'])};")
+    juce = m.get("juce")
+    lines.append(f"inline constexpr bool hasComponentId = {'true' if juce else 'false'};")
+    data = juce_component_id(juce["manufacturer"], juce["code"]) if juce else "0"
+    lines.append(f"inline constexpr unsigned char componentId[16] = {{ {data} }};")
 
     lines += ["", "struct Bus { const char* name; int channels; };"]
     for side in ("inputs", "outputs"):
@@ -165,9 +216,10 @@ def header(m):
 
     lines.append(f"inline constexpr int pool = {m['pool']};")
     host_params = m["params"]
+    juce = m.get("juce")
     if m["pool"]:
-        host_params = [{"id": i, "name": f"Param {i + 1}", "min": 0, "max": 1, "default": 0}
-                       for i in range(m["pool"])]
+        host_params = [{"id": juce_hash(f"{juce['param_prefix']}{i}") if juce else i, "name": f"Param {i + 1}",
+                        "min": 0, "max": 1, "default": 0} for i in range(m["pool"])]
     # The built-in code's parameters, as core/host/pool.h describes them.
     text = "".join(
         "\t".join([str(p["id"]), repr(float(p["min"])), repr(float(p["max"])), repr(float(p["default"])),
@@ -213,6 +265,9 @@ def cmake(m):
         "TYPE": m["type"], "LANGUAGE": m["language"], "SOURCE": m["source"],
         "POOL": m["pool"], "IN_CHANNELS": ",".join(str(b["channels"]) for b in m["inputs"]) or "0",
         "OUT_CHANNELS": ",".join(str(b["channels"]) for b in m["outputs"]),
+        "VERSION": m["version"], "AU_MANUFACTURER": m["au_manufacturer"],
+        "AU_MANUFACTURER_NAME": m["au_manufacturer_name"], "OUTPUT_NAME": m["output_name"],
+        "NATIVE": ";".join(m["native"]), "JUCE": 1 if m.get("juce") else 0, "UI": ";".join(m["ui"]),
     }
     return "".join(f"set(PLUGIN_{key} [==[{value}]==])\n" for key, value in values.items())
 

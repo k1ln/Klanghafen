@@ -27,8 +27,9 @@
       notes tested in the macOS WebView; not yet tried in a DAW)
 - [x] `hafen import` for VibePlugin plugins: all 260 convert and compile, 258 play in `hafen check`
   and two drum machines answer on the drum keys (one page tried in Chrome, none in a DAW)
-- [x] Replaceable sound code (`pool`): load, knob names and ranges, saved in the project (tested
-      with a small CLAP host and the macOS WebView; not yet in a DAW, no samples)
+- [x] Replaceable sound code (`pool`): load, knob names and ranges, samples, saved in the project
+      (tested with a small CLAP host and the macOS WebView; not yet in a DAW)
+- [x] For apps built on it: settings, saving files, opening links, taking over a JUCE plugin
 - [ ] A drag-and-drop window designer
 - [x] MIT license
 

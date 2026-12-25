@@ -102,6 +102,7 @@ int main(int argc, char** argv)
     });
     choc::messageloop::run();
     check(done, "the page loaded its code, set a value and kept its text");
+    check(saved(plugin).find("from a frame") == std::string::npos, "a sandboxed frame could not call the plugin");
 
     clap_param_info_t info {};
     params->get_info(plugin, 0, &info);

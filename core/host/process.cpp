@@ -187,7 +187,7 @@ void sendParams(Plugin& s)
                 continue;
             plain = static_cast<float>(pool::real(range, value));
         }
-        s.failed = !s.engine->setParam(static_cast<int>(manifest::params[i].id), plain);
+        s.failed = !s.engine->setParam(static_cast<int>(manifest::pool ? i : manifest::params[i].id), plain);
     }
 }
 

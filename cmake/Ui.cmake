@@ -4,13 +4,19 @@ add_library(hafen_ui STATIC)
 target_include_directories(hafen_ui PUBLIC ${HAFEN_ROOT}/core/ui ${choc_SOURCE_DIR})
 set_target_properties(hafen_ui PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
 
-# hafen_ui_files(<target> <plugin folder> <folder for generated files>)
-# The pages of the plugin's ui/ folder, where it has one, over those of ui/.
+# hafen_ui_files(<target> <plugin folder> <folder for generated files> [<more folders>...])
+# The pages of the plugin's ui/ folder, where it has one, over those of the folders plugin.json
+# names in "ui", over those of ui/.
 function(hafen_ui_files target dir gen)
-    set(dirs ${HAFEN_ROOT}/ui)
+    set(dirs "")
     if(EXISTS ${dir}/ui)
-        set(dirs ${dir}/ui ${dirs})
+        list(APPEND dirs ${dir}/ui)
     endif()
+    foreach(more IN LISTS ARGN)
+        cmake_path(ABSOLUTE_PATH more BASE_DIRECTORY ${dir} NORMALIZE)
+        list(APPEND dirs ${more})
+    endforeach()
+    list(APPEND dirs ${HAFEN_ROOT}/ui)
     set(files "")
     foreach(folder IN LISTS dirs)
         file(GLOB_RECURSE found CONFIGURE_DEPENDS ${folder}/*)
@@ -18,8 +24,8 @@ function(hafen_ui_files target dir gen)
     endforeach()
     list(JOIN dirs "|" joined)
     add_custom_command(OUTPUT ${gen}/ui_files.h
-        COMMAND ${CMAKE_COMMAND} "-DDIRS=${joined}" -DOUT=${gen}/ui_files.h -P ${HAFEN_ROOT}/cmake/EmbedUi.cmake
-        DEPENDS ${files} ${HAFEN_ROOT}/cmake/EmbedUi.cmake VERBATIM)
+        COMMAND ${Python3_EXECUTABLE} ${HAFEN_ROOT}/tools/embed_ui.py ${gen}/ui_files.h ${dirs}
+        DEPENDS ${files} ${HAFEN_ROOT}/tools/embed_ui.py VERBATIM)
     target_sources(${target} PRIVATE ${HAFEN_ROOT}/core/ui/files.cpp ${gen}/ui_files.h)
     target_include_directories(${target} PRIVATE ${gen})
     if(HAFEN_DEV) # the page is read from these folders and reloads when it changes

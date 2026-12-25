@@ -37,6 +37,42 @@ const text = await hafen.document();
 `id` runs from 0 to pool − 1. `set`, `onChange` and the controls of [kit.js](ui.md) work with the
 real ranges, as in any plugin. Without an `onCode` listener the page reloads when the code changes.
 
+## What else an app can do
+
+Only plugins with a pool have these.
+
+```js
+await hafen.loadSample([left, right], 48000);   // Float32Arrays, for code that takes a sample
+await hafen.store.set('theme', 'dark');         // settings on this computer; get() reads them
+await hafen.saveFile('Patch.json', text);       // into Documents/<vendor>, never over a file
+hafen.openURL('https://...');                   // in the system's browser, https only
+hafen.keepAlive();                              // the page goes on running with the window closed
+```
+
+A store key is this plugin's own. `@name` or `@folder/name` is shared by all plugins of the vendor.
+
+`hafen.note(key, velocity)` passes the velocity on unchanged, so a page can tell its code more with
+it than loudness.
+
+A page that shows someone else's HTML puts it in a frame with `sandbox="allow-scripts"`. Such a
+frame cannot call the plugin: your page decides what to pass on.
+
+## Taking over an existing plugin
+
+These are for a plugin.json with a pool.
+
+| Key | What |
+|---|---|
+| `vendor`, `version` | What the DAW shows |
+| `au_manufacturer`, `au_manufacturer_name` | The Audio Unit's maker: four letters, and the name |
+| `output_name` | The plugin's file name |
+| `ui` | More folders whose files join `ui/` |
+| `resizable` | The window can be resized |
+| `juce` | `{ "manufacturer", "code", "param_prefix" }` of a JUCE plugin: DAW projects find this one in its place |
+| `native` | C++ of your own, for code with another interface and for old saved states ([core/host/app.h](../core/host/app.h)) |
+
+`vendor`, `version`, `output_name`, `ui` and `resizable` work without a pool too.
+
 ## What the project keeps
 
 The knob values, the parameter description, the module and your text (up to 64 MB). If saved code
@@ -46,5 +82,5 @@ cannot run, the plugin stays silent and keeps it, so saving again loses nothing.
 
 - CLAP, VST3, Audio Unit, standalone and AAX. No LV2 or WebCLAP.
 - No presets: they would belong to one version of the code.
-- In the browser preview `load` answers `{ ok: false }` and the text is not kept.
-- Loading sound files (samples) into the code is not there yet.
+- In the browser preview `load` answers `{ ok: false }`, and the other calls above do nothing.
+- A loaded sample is not kept in the DAW project: the page loads it again.

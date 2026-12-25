@@ -47,6 +47,12 @@ struct Swap {
     std::vector<Range> ranges;
 };
 
+struct Sample {
+    int channels = 0, frames = 0;
+    float rate = 0;
+    std::vector<float> data; // planar
+};
+
 struct State {
     ~State() { delete next.load(); delete old.load(); }
 
@@ -56,6 +62,9 @@ struct State {
     std::string description, document;
     unsigned version = 0; // counts loads, so the window can tell
     bool active = false;
+    // Sound the window loaded, for this code. Not kept in the project: the window loads it again.
+    Sample sample;
+    std::string incoming; // bytes of the next one, as they arrive
 
     // Audio thread.
     std::vector<Range> ranges;
@@ -72,7 +81,7 @@ void activated(Plugin& plugin);
 void deactivated(Plugin& plugin);
 void collect(Plugin& plugin); // frees what the audio thread put aside
 
-// What the window asks: "load", "document", "document-set", "params", "state", and a change of
+// What the window asks: "sample-begin", "sample-data", "sample-end", "load", "document", "document-set", "params", "state", and a change of
 // the parameter `id` to `value` (in the module's range), which returns false for other ops.
 bool fromPage(Plugin& plugin, const std::string& op, int id, double value, const std::string& text,
               std::string& answer);
@@ -83,6 +92,11 @@ bool fromText(const Plugin& plugin, std::size_t slot, const char* text, double* 
 // After the parameters in the plugin's state.
 bool save(const Plugin& plugin, const clap_ostream_t* stream);
 bool load(Plugin& plugin, const clap_istream_t* stream, const std::vector<std::pair<std::uint32_t, float>>& values);
+
+#ifdef HAFEN_APP
+// A state from before the plugin used this framework (app.h). `head` was already read.
+bool import(Plugin& plugin, const clap_istream_t* stream, const std::string& head);
+#endif
 
 // --- audio thread: takes a new module over, if there is one
 bool take(Plugin& plugin);

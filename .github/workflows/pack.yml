@@ -1,0 +1,39 @@
+# Builds the compiler pack (tools/pack.py) for Linux and Windows and plays every starter with it.
+# Started by hand: gh workflow run pack.yml. The macOS pack is made on a Mac, where it is signed.
+name: compiler pack
+on:
+  workflow_dispatch:
+
+jobs:
+  pack:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with:
+          path: build/tools/downloads
+          key: pack-${{ runner.os }}-${{ hashFiles('tools/setup.py', 'tools/pack.py') }}
+      - name: Compilers
+        run: python tools/setup.py
+      - name: Pack
+        run: python tools/pack.py --zip
+      - name: Every starter, with only the pack
+        env:
+          PYTHONUTF8: '1'
+        run: python core/test/compile_test.py build/compilers/hafen-compile${{ runner.os == 'Windows' && '.exe' || '' }} build/compilers
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compilers-${{ runner.os }}
+          path: build/compilers-*.*
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error

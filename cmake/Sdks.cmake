@@ -65,7 +65,7 @@ FetchContent_Declare(clap_wrapper
     GIT_REPOSITORY https://github.com/free-audio/clap-wrapper.git GIT_TAG v0.18.0 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(clap_wrapper)
 
-# Fixes for clap-wrapper 0.18.0, each one line of its code.
+# Fixes for clap-wrapper 0.18.0, each a small change to its code.
 function(hafen_patch_wrapper name old new)
     set(file ${clap_wrapper_SOURCE_DIR}/src/${name})
     file(READ ${file} source)
@@ -95,6 +95,12 @@ hafen_patch_wrapper(wrapasvst3.cpp "${_old}"
 hafen_patch_wrapper(detail/vst3/process.cpp
     "const auto index = static_cast<int64_t>(param->asClapValue(value) + 0.5);"
     "const auto index = std::min<int64_t>(param->getInfo().stepCount, static_cast<int64_t>(value * (param->getInfo().stepCount + 1) + 1e-6)); // hafen")
+
+# Knobs renamed while running: the names were read as ASCII (every UTF-8 byte became a character of
+# its own), and the short name, which some hosts show, kept the old one.
+hafen_patch_wrapper(wrapasvst3.cpp
+    "str8ToStr16(p->getInfo().title, info.name, str16BufferSize(p->getInfo().title));"
+    "utf8_to_utf16l(info.name, (uint16_t *)p->getInfo().title, str16BufferSize(p->getInfo().title)); // hafen: UTF-8\n        utf8_to_utf16l(info.name, (uint16_t *)p->getInfo().shortTitle, str16BufferSize(p->getInfo().shortTitle));")
 
 # AAX: a plugin without inputs was given an input format that does not exist, and the format of the
 # main input was read from the main output.

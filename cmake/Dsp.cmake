@@ -110,7 +110,10 @@ function(hafen_plugin_folder dir starter)
     endif()
     hafen_add_plugin(${PLUGIN_FILE} WASM ${DSP_WASM} WASM_TARGET wasm_${PLUGIN_FILE}
         ID "${PLUGIN_ID}" NAME "${PLUGIN_NAME}" AU_CODE ${PLUGIN_AU_CODE} AU_TYPE ${PLUGIN_AU_TYPE}
-        DIR ${dir} GENERATED ${gen} POOL ${PLUGIN_POOL})
+        DIR ${dir} GENERATED ${gen} POOL ${PLUGIN_POOL}
+        VERSION ${PLUGIN_VERSION} AU_MANUFACTURER ${PLUGIN_AU_MANUFACTURER}
+        AU_MANUFACTURER_NAME "${PLUGIN_AU_MANUFACTURER_NAME}" OUTPUT_NAME "${PLUGIN_OUTPUT_NAME}"
+        NATIVE ${PLUGIN_NATIVE} JUCE ${PLUGIN_JUCE} UI ${PLUGIN_UI})
     file(APPEND ${CMAKE_BINARY_DIR}/au_plugins.txt "${PLUGIN_AU_TYPE} ${PLUGIN_AU_CODE}\n") # for auval
 endfunction()
 

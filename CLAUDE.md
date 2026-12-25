@@ -54,6 +54,8 @@ Do not run `hafen dev` or `edit` to test: they run until stopped.
 | core/host/presets.cpp, user_presets.cpp | Factory presets (plugin.json) and the ones saved from the window |
 | tools/wclap.py | Builds a WebCLAP: wasm2c on the .wasm, then core/host compiled to wasm with zig |
 | core/host/pool.cpp | Plugins with "pool" in plugin.json: audio code replaced while running (docs/pool.md) |
+| core/host/services.cpp, app.h | For pool plugins: settings, files and links from the page; C++ a plugin adds itself |
+| core/compile/, tools/pack.py | The compiler pack and hafen-compile, its sandboxed build program (docs/compilers.md) |
 | core/host/reload.h | Hot reload, only in `HAFEN_DEV=ON` builds (build-dev/) |
 | hafen | The developer command (`new`, `dev`, `sign`): build, watch, preview server, release |
 | web/preview/ | The editor and preview page: the .wasm in an AudioWorklet, scope, code. Plain HTML and JS |

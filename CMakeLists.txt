@@ -30,6 +30,12 @@ endif()
 
 enable_testing()
 add_test(NAME editor COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/core/test/editor_test.py)
+# The compiler pack, where one was made (tools/pack.py).
+if(EXISTS ${CMAKE_BINARY_DIR}/compilers)
+    add_test(NAME compile_pack COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/core/test/compile_test.py
+             ${CMAKE_BINARY_DIR}/compilers/hafen-compile${CMAKE_EXECUTABLE_SUFFIX} ${CMAKE_BINARY_DIR}/compilers)
+    set_tests_properties(compile_pack PROPERTIES TIMEOUT 1800)
+endif()
 # Windows: link the C runtime statically, so users need no redistributable. clap-wrapper and the
 # VST3 SDK default to different runtimes, and mixing them does not link.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

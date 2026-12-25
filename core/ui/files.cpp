@@ -19,7 +19,9 @@ std::string typeOf(const std::string& path)
     const auto dot = path.rfind('.');
     const auto end = dot == std::string::npos ? std::string() : path.substr(dot + 1);
     if (end == "html") return "text/html";
-    if (end == "js") return "text/javascript";
+    if (end == "js" || end == "mjs") return "text/javascript";
+    if (end == "wasm") return "application/wasm";
+    if (end == "ttf") return "font/ttf";
     if (end == "css") return "text/css";
     if (end == "json") return "application/json";
     if (end == "svg") return "image/svg+xml";

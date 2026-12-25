@@ -163,7 +163,16 @@ public:
     }
 
 private:
-    float* input(int channel) override { return pointer(in_[static_cast<std::size_t>(channel)]); }
+    float* input(int channel) override
+    {
+        const auto c = static_cast<std::size_t>(channel);
+        // A module that does not tell its buses apart hands out one buffer for several: the first
+        // keeps it, or a silent sidechain would be written over the main input.
+        for (std::size_t before = 0; before < c; ++before)
+            if (in_[before] == in_[c])
+                return spare_;
+        return pointer(in_[c]);
+    }
     float* output(int channel) override { return pointer(out_[static_cast<std::size_t>(channel)]); }
 
     bool run(int frames) override
@@ -310,6 +319,7 @@ private:
     std::uint32_t displayAt_ = 0;
     bool hasDisplay_ = false;
     std::vector<std::uint32_t> in_, out_;
+    float spare_[HAFEN_MAX_FRAMES] {}; // an input the module has no buffer of its own for
     bool ok_ = true;
 };
 

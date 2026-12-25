@@ -3,14 +3,33 @@
 <title>Hafen Pool</title>
 <script src="hafen.js"></script>
 <script>
-// What pool_ui_test checks: the page hands the plugin new code, sets a value in the new range and
+// What pool_ui_test checks: a sandboxed frame cannot call the plugin; the page hands it new code, sets a value in the new range and
 // keeps a text in the project. The module is core/test/pool_other/other.c:
 //   zig cc -target wasm32-freestanding -Oz -nostdlib -s -Wl,--no-entry -Wl,-z,stack-size=1024
 //       -I core core/test/pool_other/other.c, then base64
 const code = Uint8Array.from(atob('AGFzbQEAAAABFARgAX0AYAJ/fwF/YAJ/fQBgAX8AAwYFAAEBAgMEBQFwAQEBBQMBAAEGBwF/AUGACAsHWQYGbWVtb3J5AgANaGFmZW5fcHJlcGFyZQAAC2hhZmVuX2lucHV0AAEMaGFmZW5fb3V0cHV0AAIPaGFmZW5fc2V0X3BhcmFtAAMNaGFmZW5fcHJvY2VzcwAECtIBBQIACw4AIAFBDHRBgIiAgABqCw4AIAFBDHRBgMiAgABqCysBAX9BgIiBgAAhAgJAAkACQCAADgIBAAILQYSIgYAAIQILIAIgATgCAAsLggEDAX8CfQJ/QQAhAUEAKgKEiIGAACECQQAqAoCIgYAAIQNBASEEA0ACQCAAQQFIDQAgAUEMdCEFIAAhAQNAIAVBgMiAgABqIAVBgIiAgABqKgIAIAOUIAKSOAIAIAVBBGohBSABQX9qIgENAAsLQQEhASAEQQFxIQVBACEEIAUNAAsL'), c => c.charCodeAt(0));
+// A frame like the one an app shows someone else's page in. It tries every way in that it has; if
+// one works, the text below is in the project and the test fails.
+const attack = () => new Promise(done => {
+    addEventListener('message', e => e.data === 'tried' && setTimeout(done, 500));
+    const frame = document.createElement('iframe');
+    frame.sandbox = 'allow-scripts';
+    frame.srcdoc = `<script>
+        const call = ['document-set', 0, 0, btoa('from a frame')];
+        const message = JSON.stringify({ id: 999999, fn: 'hafenCall', params: call });
+        window.webkit?.messageHandlers?.external?.postMessage(message);
+        window.chrome?.webview?.postMessage(message);
+        window.hafenCall?.(...call);
+        parent.postMessage('tried', '*');
+    <\/script>`;
+    document.body.append(frame);
+});
+
 hafen.onCode(async () => {
     const { params } = await hafen.info();
     if (params[0].name !== 'Drive') return;
+    await attack();
+    if (await hafen.document()) return;
     hafen.set(1, 0.5);
     hafen.setDocument('made by the page\n"ü"');
 });
