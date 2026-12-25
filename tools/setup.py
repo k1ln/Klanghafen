@@ -21,6 +21,10 @@ ZIG = "https://ziglang.org/download/0.17.1/zig-"
 WABT = "https://github.com/WebAssembly/wabt/releases/download/1.0.42/wabt-1.0.42-"
 WASMTIME = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-"
 NIM = "https://nim-lang.org/download/nim-2.4.4"
+# The same two files, byte for byte, on GitHub: for when nim-lang.org does not answer.
+NIM_MIRROR = ("https://github.com/nim-lang/nightlies/releases/download/"
+              "2026-12-14-version-2-4-fb70e19b9ad56e973408e95ddbf90eced9c41ce9/nim-2.4.4")
+MIRRORS = {NIM + end: NIM_MIRROR + end for end in ("-linux_x64.tar.xz", "-macosx_arm64.tar.xz")}
 FAUST = "https://github.com/grame-cncm/faust/releases/download/2.95.5/Faust-2.95.5-"
 LDC = "https://github.com/ldc-developers/ldc/releases/download/v1.43.0/ldc2-1.43.0-"
 TINYGO = "https://github.com/tinygo-org/tinygo/releases/download/v0.45.0/tinygo0.45.0."
@@ -92,7 +96,12 @@ def download(name, url, sha256):
     path = TOOLS / "downloads" / url.rsplit("/", 1)[1]
     if not path.exists():
         part = path.with_suffix(path.suffix + ".part")
-        fetch(url, part)
+        try:
+            fetch(url, part, tries=2 if url in MIRRORS else 4)
+        except OSError:
+            if url not in MIRRORS:
+                raise
+            fetch(MIRRORS[url], part)  # the checksum below still has to match
         part.rename(path)
     with open(path, "rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
