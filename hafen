@@ -512,7 +512,11 @@ def sign(options):
             name = f"{plugin['file']}.{ending}"
             copy = dist / plugin["file"] / name
             shutil.copytree(RELEASE / "plugins" / name, copy, symlinks=True)
-            # The hardened runtime and a timestamp: Apple notarizes nothing without them.
+            # The hardened runtime and a timestamp: Apple notarizes nothing without them. A
+            # plugin that exports keeps programs in Resources, which the bundle's signature
+            # does not reach, so those are signed first.
+            for program in sorted(copy.glob("Contents/Resources/formats/*/MacOS/*")):
+                run("codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", program)
             run("codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp", copy)
             run("codesign", "--verify", "--deep", "--strict", copy)
             bundles.setdefault(plugin["file"], []).append(copy)
