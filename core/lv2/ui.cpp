@@ -19,7 +19,10 @@
 #include "editor.h"
 #include "files.h"
 #include "params.h"
+#include "plugin.h"
 #include "presets.h"
+#include "product.h"
+#include "entry.h"
 
 namespace {
 
@@ -40,6 +43,18 @@ struct Window {
     LV2_URID midiEvent = 0, eventTransfer = 0; // 0: the host has no URID map, so no notes
     std::array<bool, 128> held {};
     Params params; // what the ports hold
+    // A plugin with a pool: what its page asks for is in the plugin's state (the app's text, the
+    // knobs' names), so the window keeps an instance of its own to answer. It never runs.
+    const clap_plugin_t* shadow = nullptr;
+    clap_host_t host {};
+    hafen::ui::Callbacks answers;
+    std::mutex asking;
+    ~Window()
+    {
+        editor.reset();
+        if (shadow)
+            shadow->destroy(shadow);
+    }
     std::mutex mutex;
     std::vector<Message> waiting;
     std::unique_ptr<hafen::ui::Editor> editor; // last: it goes first
@@ -89,6 +104,20 @@ void note(Window& w, int key, double velocity)
 
 std::string call(Window& w, const std::string& op, int id, double value, const std::string& text)
 {
+    if (w.shadow && !(op == "note" && (hafen::manifest::instrument || hafen::manifest::midiIn))) {
+        const std::lock_guard<std::mutex> lock(w.asking);
+        std::string answer = w.answers.call(op, id, value, text); // id: a knob's number
+        if (id >= 0 && id < static_cast<int>(Params::count)) {
+            const auto at = static_cast<std::size_t>(id);
+            if (op == "begin" || op == "end")
+                send(w, true, at, op == "begin" ? 1.0f : 0.0f);
+            if (op == "set") {
+                w.params.set(at, hafen::self(w.shadow).params.get(at));
+                send(w, false, at, w.params.get(at));
+            }
+        }
+        return answer;
+    }
     if (op == "params")
         return hafen::manifest::paramsJson;
     if (op.rfind("preset", 0) == 0) {
@@ -153,6 +182,16 @@ LV2UI_Handle instantiate(const LV2UI_Descriptor*, const char*, const char*, LV2U
         w->midiEvent = map->map(map->handle, LV2_MIDI__MidiEvent);
         w->eventTransfer = map->map(map->handle, LV2_ATOM__eventTransfer);
     }
+    if constexpr (hafen::manifest::pool > 0) {
+        w->host = { CLAP_VERSION, nullptr, "Klanghafen LV2 window", "Klanghafen", "", "1",
+            [](const clap_host_t*, const char*) -> const void* { return nullptr; }, [](const clap_host_t*) {},
+            [](const clap_host_t*) {}, [](const clap_host_t*) {} };
+        const auto* factory = static_cast<const clap_plugin_factory_t*>(hafenEntryFactory(CLAP_PLUGIN_FACTORY_ID));
+        w->shadow = factory->create_plugin(factory, &w->host, factory->get_plugin_descriptor(factory, 0)->id);
+        if (!w->shadow || !w->shadow->init(w->shadow))
+            return nullptr;
+        w->answers = hafen::uiCallbacks(w->shadow);
+    }
     hafen::ui::Callbacks callbacks;
     callbacks.file = hafen::ui::file;
     callbacks.call = [p = w.get()](const std::string& op, int id, double value, const std::string& text) {
@@ -180,8 +219,11 @@ void portEvent(LV2UI_Handle handle, std::uint32_t port, std::uint32_t size, std:
 {
     Window& w = *static_cast<Window*>(handle);
     const int i = static_cast<int>(port) - lv2::params;
-    if (format == 0 && size == sizeof(float) && i >= 0 && i < static_cast<int>(Params::count))
+    if (format == 0 && size == sizeof(float) && i >= 0 && i < static_cast<int>(Params::count)) {
         w.params.set(static_cast<std::size_t>(i), *static_cast<const float*>(buffer));
+        if (w.shadow)
+            hafen::self(w.shadow).params.set(static_cast<std::size_t>(i), *static_cast<const float*>(buffer));
+    }
 }
 
 int idle(LV2UI_Handle handle)
@@ -207,7 +249,9 @@ const void* extensionData(const char* uri)
 
 LV2_SYMBOL_EXPORT const LV2UI_Descriptor* lv2ui_descriptor(std::uint32_t index)
 {
-    static const std::string uri = std::string("urn:klanghafen:") + hafen::manifest::id + "#ui";
+    const auto* product = hafen::product::identity(); // an exported copy goes by its own id
+    static const std::string uri
+        = std::string("urn:klanghafen:") + (product ? product->id : std::string(hafen::manifest::id)) + "#ui";
     static const LV2UI_Descriptor descriptor { uri.c_str(), instantiate, cleanup, portEvent, extensionData };
     return index == 0 ? &descriptor : nullptr;
 }

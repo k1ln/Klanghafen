@@ -1,5 +1,7 @@
 #include "services.h"
 
+#include "dialog.h"
+
 #include "product.h"
 
 #include <atomic>
@@ -333,6 +335,53 @@ std::string contents(const fs::path& file, std::size_t most)
     return out;
 }
 
+// Documents/<vendor>, where saved files go unless the user says otherwise.
+fs::path documents()
+{
+    const char* test = std::getenv("HAFEN_DATA_DIR"); // tests leave the user's folders alone
+    if (test)
+        return fs::u8path(test) / "Documents";
+    if (homeFolder().empty())
+        return {};
+    return homeFolder() / "Documents"
+        / fs::u8path(product::identity() ? product::identity()->vendor : std::string(manifest::vendor));
+}
+
+struct Save {
+    int id;
+    std::shared_ptr<dialog::Choice> choice;
+    std::string bytes;
+};
+std::vector<Save> saves; // the main thread only, as every call from a page
+
+std::string saveAs(const std::string& name, std::string bytes)
+{
+    const fs::path folder = documents();
+    if (folder.empty())
+        return "{\"ok\":false}";
+    static int last = 0;
+    saves.push_back({ ++last, dialog::save("Save " + name, folder, name), std::move(bytes) });
+    return "{\"job\":" + std::to_string(last) + "}";
+}
+
+std::string saved(const std::string& text)
+{
+    for (auto save = saves.begin(); save != saves.end(); ++save) {
+        if (std::to_string(save->id) != text)
+            continue;
+        if (!save->choice->done)
+            return "{\"done\":false}";
+        const fs::path file = save->choice->path; // the dialog has asked before an old file is replaced
+        const bool cancelled = file.empty(), done = !cancelled && write(file, save->bytes);
+        saves.erase(save);
+        if (cancelled)
+            return "{\"done\":true,\"ok\":false,\"cancelled\":true}";
+        return done ? "{\"done\":true,\"ok\":true,\"path\":" + quote(file.u8string()) + "}"
+                    : "{\"done\":true,\"ok\":false}";
+    }
+    return "{\"done\":true,\"ok\":false}";
+}
+
 std::string refused(const std::string& why) { return "{\"ok\":false,\"error\":" + quote(why) + "}"; }
 
 // "<language> <base64 name> <base64 content> ..."
@@ -459,12 +508,14 @@ bool fromPage(const std::string& op, const std::string& text, std::string& answe
         else if (done)
             done = write(file, *value);
         answer = ok(done);
+    } else if (op == "file-save-as") { // as file-save, but the user says where
+        const auto name = fromBase64(first), bytes = fromBase64(rest);
+        answer = name && bytes && userpresets::validName(*name) ? saveAs(*name, *bytes) : ok(false);
+    } else if (op == "file-save-result") {
+        answer = saved(text);
     } else if (op == "file-save") {
         const auto name = fromBase64(first), bytes = fromBase64(rest);
-        const char* test = std::getenv("HAFEN_DATA_DIR"); // tests leave the user's folders alone
-        const fs::path folder = test ? fs::u8path(test) / "Documents"
-            : homeFolder().empty()         ? fs::path()
-                                     : homeFolder() / "Documents" / fs::u8path(product::identity() ? product::identity()->vendor : std::string(manifest::vendor));
+        const fs::path folder = documents();
         fs::path file;
         bool done = name && bytes && !folder.empty() && userpresets::validName(*name);
         if (done) { // never over an earlier file

@@ -8,6 +8,7 @@
 #include <array>
 #include <atomic>
 #include <memory>
+#include <vector>
 
 #include <clap/clap.h>
 
@@ -42,6 +43,7 @@ struct Plugin {
     Params params;
     Page page; // notes played in the window, levels shown there
     pool::State loaded; // plugins with a pool: the code that can be replaced
+    std::vector<float> starts; // an exported product: its parameters as it was made
     Gui gui;
 
     std::atomic<bool> offline { false };

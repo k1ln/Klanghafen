@@ -16,6 +16,7 @@
 #include <lv2/time/time.h>
 #include <lv2/urid/urid.h>
 
+#include "product.h"
 #include "entry.h"
 #include "plugin.h"
 
@@ -208,7 +209,7 @@ LV2_Handle instantiate(const LV2_Descriptor*, double rate, const char*, const LV
     s->seen.fill(std::numeric_limits<float>::quiet_NaN());
 
     const auto* factory = static_cast<const clap_plugin_factory_t*>(hafenEntryFactory(CLAP_PLUGIN_FACTORY_ID));
-    s->plugin = factory->create_plugin(factory, &s->host, hafen::manifest::id);
+    s->plugin = factory->create_plugin(factory, &s->host, factory->get_plugin_descriptor(factory, 0)->id);
     if (!s->plugin || !s->plugin->init(s->plugin)) {
         delete s;
         return nullptr;
@@ -342,7 +343,9 @@ const void* extensionData(const char*) { return nullptr; }
 
 LV2_SYMBOL_EXPORT const LV2_Descriptor* lv2_descriptor(std::uint32_t index)
 {
-    static const std::string uri = std::string("urn:klanghafen:") + hafen::manifest::id;
+    const auto* product = hafen::product::identity(); // an exported copy goes by its own id
+    static const std::string uri
+        = std::string("urn:klanghafen:") + (product ? product->id : std::string(hafen::manifest::id));
     static const LV2_Descriptor descriptor { uri.c_str(), instantiate, connectPort, activate,
                                              run, deactivate, cleanup, extensionData };
     return index == 0 ? &descriptor : nullptr;

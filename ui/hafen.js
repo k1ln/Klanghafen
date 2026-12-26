@@ -16,7 +16,8 @@
 //                                   a listener the page reloads.
 //   await hafen.loadSample(channels, sampleRate)  sound for the code, a Float32Array per channel
 //   await hafen.store.get(key), .set(key, value)  settings on this computer
-//   hafen.saveFile(name, text), hafen.openURL(url), hafen.keepAlive()
+//   hafen.saveFile(name, data, { ask }), hafen.openURL(url), hafen.keepAlive()
+//   await hafen.hostMenu(id, x, y), hafen.hostMenuPick(id, action)   the DAW's menu of a knob
 //   await hafen.compilers()                       the languages of the installed compiler pack
 //   await hafen.exportProduct({ name, vendor, document })   a locked copy, a plugin of its own
 //   await hafen.compile(language, { 'main.c': source })  { ok, wasm, log }, for hafen.load
@@ -159,7 +160,19 @@
             },
             set: (key, value) => call('store-set', 0, 0, `${utf8(key)} ${utf8(value ?? '')}`),
         },
-        saveFile: (name, text) => call('file-save', 0, 0, `${utf8(name)} ${utf8(text)}`),
+        // `data` is text or bytes. With `ask` the system's save dialog says where, and the answer is
+        // { ok, path } or { ok: false, cancelled: true }; without, it goes into Documents.
+        async saveFile(name, data, { ask = false } = {}) {
+            const body = typeof data === 'string' ? utf8(data) : base64(new Uint8Array(data));
+            if (!ask) return call('file-save', 0, 0, `${utf8(name)} ${body}`);
+            const started = await call('file-save-as', 0, 0, `${utf8(name)} ${body}`);
+            if (started.job === undefined) return { ok: false };
+            for (;;) {
+                await new Promise(resolve => setTimeout(resolve, 200));
+                const { done, ...answer } = await call('file-save-result', 0, 0, String(started.job));
+                if (done) return answer;
+            }
+        },
         openURL: url => call('open-url', 0, 0, url),
         compilers: async () => (await call('compilers')).languages ?? [],
         // `files` is { name: source text }. The answer comes when the compiler is done.
@@ -176,8 +189,11 @@
             }
         },
         // A locked copy of this plugin with a name of its own (core/host/product.h).
-        async exportProduct({ name, vendor = '', document }) {
-            const { job, error } = await call('export', 0, 0, [name, vendor, document].map(utf8).join(' '));
+        // With `ask` the system's save dialog says where the folder with the copies goes. `notary`
+        // is a notarytool keychain profile (macOS): Apple checks the copies, which takes minutes.
+        async exportProduct({ name, vendor = '', document, ask = false, notary = '', formats = [] }) {
+            const words = [name, vendor, document, notary].map(utf8).concat(ask ? '1' : '0', formats.join(','));
+            const { job, error } = await call('export', 0, 0, words.join(' '));
             if (job === undefined) return { ok: false, message: error ?? 'Exporting works only in the plugin.' };
             for (;;) {
                 await new Promise(resolve => setTimeout(resolve, 200));
@@ -185,6 +201,16 @@
                 if (done) return { ok, message };
             }
         },
+        // The DAW's own menu for a parameter ("Create automation clip", ...), asked for at x, y of
+        // the window. { shown: true } if the DAW shows it itself; else { items } for the page to
+        // show ({ label, action, enabled, checked }, { separator: true }, { group, end }), none if
+        // the DAW offers no menu. hostMenuPick runs an item.
+        async hostMenu(id, x = 0, y = 0) {
+            const scale = /Mac/.test(navigator.platform) ? 1 : window.devicePixelRatio || 1;
+            const answer = await call('menu', id, 0, `${Math.round(x * scale)} ${Math.round(y * scale)}`);
+            return { shown: !!answer.shown, items: answer.items ?? [] };
+        },
+        hostMenuPick: (id, action) => call('menu-pick', id, action),
         keepAlive: (yes = true) => call('keep-alive', yes ? 1 : 0),
         document: async () => (await call('document')).document,
         setDocument: text => call('document-set', 0, 0, utf8(text)),

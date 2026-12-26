@@ -221,6 +221,14 @@ void probe(Plugin& p)
 
 } // namespace
 
+// An exported copy of a gain whose knob was left at half: its description has to say so, and the
+// sound follows it.
+void half(Plugin& p)
+{
+    const std::map<std::string, float> in { { "in0_0", 0.5f }, { "in0_1", 0.5f } };
+    check(near(p.run(256, in)["out0_0"][255], 0.25, 1e-4), "starts with the knob where it was left");
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 4)
@@ -241,6 +249,7 @@ int main(int argc, char** argv)
     check(p.handle != nullptr, "starts");
     if (p.handle) {
         if (scenario == "gain") gain(p);
+        if (scenario == "half") half(p);
         if (scenario == "compressor") compressor(p);
         if (scenario == "synth") synth(p);
         if (scenario == "probe") probe(p);

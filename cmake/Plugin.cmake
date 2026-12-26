@@ -46,6 +46,8 @@ if(APPLE)
     endif()
 endif()
 
+include(${CMAKE_CURRENT_LIST_DIR}/Exports.cmake)
+
 # hafen_add_plugin(<target> WASM <file> WASM_TARGET <target> ID <clap id> NAME <name> AU_CODE <4 chars>
 #                  AU_TYPE <aufx|aumf|aumu> DIR <plugin folder> GENERATED <folder with plugin_manifest.h>
 #                  [POOL <n>]) n > 0: replaceable code; CLAP, VST3, AU and AAX only
@@ -65,7 +67,9 @@ function(hafen_add_plugin target)
 
     set(host ${HAFEN_ROOT}/core/host)
     add_library(${target}_impl STATIC ${host}/clap_plugin.cpp ${host}/process.cpp ${host}/ports.cpp ${host}/gui.cpp
-        ${host}/presets.cpp ${host}/user_presets.cpp ${host}/pool.cpp ${host}/services.cpp ${host}/product.cpp ${gen}/dsp_wasm.h)
+        ${host}/presets.cpp ${host}/user_presets.cpp ${host}/pool.cpp ${host}/services.cpp ${host}/product.cpp
+        ${host}/dialog.cpp ${host}/menu.cpp
+        ${gen}/dsp_wasm.h)
     hafen_ui_files(${target}_impl ${ARG_DIR} ${gen} ${ARG_UI})
     if(MSVC) # names in plugin.json may be any language
         target_compile_options(${target}_impl PRIVATE /utf-8)
@@ -167,6 +171,10 @@ function(hafen_add_plugin target)
         set_tests_properties(au_plist_${target} PROPERTIES PASS_REGULAR_EXPRESSION "^${ARG_AU_CODE}")
     endif()
 
+    if(ARG_POOL AND NOT HAFEN_DEV)
+        hafen_one_program(${target} ${ARG_DIR} ${gen} "${ARG_NAME}")
+    endif()
+
     if(NOT HAFEN_DEV)
         set(folders "")
         set(bundles "")
@@ -195,6 +203,9 @@ function(hafen_add_plugin target)
         add_dependencies(${target}_notices ${built})
         if(TARGET ${target}_auv2_plist) # it signs the Audio Unit too: not both at once
             add_dependencies(${target}_notices ${target}_auv2_plist)
+        endif()
+        if(${target}_exports) # the programs and files must be in place before the bundles are sealed
+            add_dependencies(${target}_notices ${${target}_exports})
         endif()
     endif()
 

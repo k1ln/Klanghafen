@@ -169,7 +169,7 @@ def lv2_ports(m):
     ports = [("events", "events", None)]
     if m["midi_out"]:
         ports.append(("events_out", "events_out", None))
-    ports += [("param", f"p{p['id']}", p) for p in m["params"]]
+    ports += [("param", f"p{p['id']}", p) for p in host_params(m)]
     # After the parameters: some hosts list every control, and these two are not the user's.
     ports += [("latency", "latency", None), ("freewheel", "freewheel", None)]
     for kind, side in (("in", "inputs"), ("out", "outputs")):
@@ -182,10 +182,19 @@ def lv2_header(m):
     kinds = [kind for kind, _, _ in lv2_ports(m)]
     at = lambda kind: kinds.index(kind) if kind in kinds else -1
     numbers = {"events": 0, "eventsOut": at("events_out"), "latency": at("latency"),
-               "freewheel": at("freewheel"), "params": at("latency") - len(m["params"]),
+               "freewheel": at("freewheel"), "params": at("latency") - len(host_params(m)),
                "inputs": at("freewheel") + 1,
                "outputs": len(kinds) - kinds.count("out"), "count": len(kinds)}
     return [f"inline constexpr int {name} = {value};" for name, value in numbers.items()]
+
+
+def host_params(m):
+    """What the host sees: the plugin's parameters, or those of its pool."""
+    if not m["pool"]:
+        return m["params"]
+    juce = m.get("juce")
+    return [{"id": juce_hash(f"{juce['param_prefix']}{i}") if juce else i, "name": f"Param {i + 1}",
+             "min": 0, "max": 1, "default": 0} for i in range(m["pool"])]
 
 
 def header(m):
@@ -218,11 +227,7 @@ def header(m):
         lines.append(f"inline constexpr std::array<Bus, {len(m[side])}> {side} {{{{{entries} }}}};")
 
     lines.append(f"inline constexpr int pool = {m['pool']};")
-    host_params = m["params"]
-    juce = m.get("juce")
-    if m["pool"]:
-        host_params = [{"id": juce_hash(f"{juce['param_prefix']}{i}") if juce else i, "name": f"Param {i + 1}",
-                        "min": 0, "max": 1, "default": 0} for i in range(m["pool"])]
+    params_of_host = host_params(m)
     # The built-in code's parameters, as core/host/pool.h describes them.
     text = "".join(
         "\t".join([str(p["id"]), repr(float(p["min"])), repr(float(p["max"])), repr(float(p["default"])),
@@ -234,7 +239,7 @@ def header(m):
               "    double min, max, def;", "    const char* unit;", "    bool stepped;",
               "    const char* const* labels; // nullptr unless the parameter is a choice", "};"]
     entries = []
-    for p in host_params:
+    for p in params_of_host:
         labels = "nullptr"
         if p.get("labels"):
             labels = f"labels{p['id']}"

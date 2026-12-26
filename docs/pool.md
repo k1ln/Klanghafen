@@ -45,6 +45,8 @@ Only plugins with a pool have these.
 await hafen.loadSample([left, right], 48000);   // Float32Arrays, for code that takes a sample
 await hafen.store.set('theme', 'dark');         // settings on this computer; get() reads them
 await hafen.saveFile('Patch.json', text);       // into Documents/<vendor>, never over a file
+await hafen.saveFile('Patch.json', text, { ask: true }); // the system's save dialog says where
+const menu = await hafen.hostMenu(0, x, y);     // the DAW's menu of knob 0, at a point in the page
 hafen.openURL('https://...');                   // in the system's browser, https only
 hafen.keepAlive();                              // the page goes on running with the window closed
 ```
@@ -57,19 +59,32 @@ it than loudness.
 A page that shows someone else's HTML puts it in a frame with `sandbox="allow-scripts"`. Such a
 frame cannot call the plugin: your page decides what to pass on.
 
+`hostMenu` answers `{ shown: true }` where the DAW shows its menu itself. Else `items` holds the
+entries for your page to show, and `hafen.hostMenuPick(id, action)` chooses one. The list is empty
+where the DAW offers no menu.
+
 ## A product from your app
 
 ```js
-const { ok, message } = await hafen.exportProduct({ name: 'Warm Room', vendor: 'Me', document: text });
+const { ok, message } = await hafen.exportProduct(
+    { name: 'Warm Room', vendor: 'Me', document: text, ask: true, notary: 'my-profile' });
 ```
 
-makes a copy of the plugin with that name and its own ids, in a new folder on the desktop. It
-starts with the code and knob values it has now and with `text` as its document, so your page can
-show only the product there. It takes the formats that are installed (VST3, Audio Unit, CLAP) and
-leaves out the compiler pack. The copy keeps its settings, files and user presets to itself,
-under its vendor and name. On a Mac it is signed with the Developer ID in the keychain, or for
-that Mac only; it is not notarized. A plugin that is one file (CLAP on Windows and Linux) cannot
-be copied.
+makes a copy of the plugin with that name and its own ids, in every format: VST3, CLAP, LV2, a
+standalone app, and on macOS the Audio Unit. `formats: ['vst3', 'au', 'clap', 'lv2', 'app']` names
+the ones to make; without it, all. With `ask` the system's save dialog says where the new
+folder goes; without it, it goes on the desktop. The copy starts with the code and knob values the
+plugin has now and with `text` as its document, so your page can show only the product there. It
+leaves out the compiler pack, and keeps its settings, files and user presets to itself, under its
+vendor and name. There is no AAX copy: each AAX has to be signed with a licence from Avid and PACE.
+
+On a Mac the copies are signed with the Developer ID in the keychain, or for that Mac only. `notary`
+names a `notarytool` keychain profile: Apple then checks the copies, which takes minutes, and they
+open on any Mac. Exporting on Windows and Linux has not been tried.
+
+For this a plugin with a pool is built as one program that every format starts
+([cmake/Exports.cmake](../cmake/Exports.cmake)), so each of its formats can make all the others.
+Development builds cannot export.
 
 ## Taking over an existing plugin
 
@@ -95,7 +110,8 @@ cannot run, the plugin stays silent and keeps it, so saving again loses nothing.
 
 ## Limits
 
-- CLAP, VST3, Audio Unit, standalone and AAX. No LV2 or WebCLAP.
+- CLAP, VST3, Audio Unit, LV2, standalone and AAX. No WebCLAP: an app that wants one has to build
+  it from its own code.
 - No presets: they would belong to one version of the code.
 - In the browser preview `load` answers `{ ok: false }`, and the other calls above do nothing.
 - A loaded sample is not kept in the DAW project: the page loads it again.

@@ -4,6 +4,8 @@
 //   "store-get" key            -> {"value": "<base64>" or null}
 //   "store-set" key <base64>   -> {"ok": true}    an empty value removes the key
 //   "file-save" <base64 name> <base64 bytes> -> {"ok": true, "path": "..."}   into Documents/<vendor>
+//   "file-save-as" <base64 name> <base64 bytes> -> {"job": n}   the system's save dialog asks where
+//   "file-save-result" n       -> {"done": false}, or {"done": true, "ok": ..., "path" or "cancelled"}
 //   "open-url"  https://...    -> {"ok": true}    in the user's browser
 //
 // With a compiler pack (tools/pack.py) in <vendor folder>/compilers, or where HAFEN_COMPILERS says:

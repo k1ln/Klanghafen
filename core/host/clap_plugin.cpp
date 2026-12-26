@@ -21,6 +21,7 @@
 #endif
 #include "entry.h"
 #include "files.h"
+#include "menu.h"
 #include "plugin.h"
 #include "presets.h"
 #include "product.h"
@@ -52,6 +53,8 @@ bool paramInfo(const clap_plugin_t* plugin, uint32_t index, clap_param_info_t* i
         std::snprintf(info->name, sizeof info->name, "%s", slot.used ? slot.name.c_str() : p.name);
         info->max_value = 1;
         info->default_value = slot.used ? pool::host({ true, slot.stepped, slot.min, slot.max }, slot.def) : 0;
+        if (!self(plugin).starts.empty()) // a product: "reset" goes back to how it was made
+            info->default_value = self(plugin).starts[index];
         return true;
     }
     info->flags = CLAP_PARAM_IS_AUTOMATABLE | (p.stepped ? CLAP_PARAM_IS_STEPPED : 0);
@@ -212,6 +215,9 @@ bool init(const clap_plugin_t* plugin)
             return static_cast<int64_t>(n);
         } };
         stateLoad(plugin, &stream);
+        Plugin& s = self(plugin);
+        for (std::size_t i = 0; i < Params::count; ++i)
+            s.starts.push_back(s.params.get(i));
     }
     return true;
 }
@@ -383,14 +389,18 @@ namespace {
 // The copy starts with what a project would keep now, with `document` as the app's text.
 std::string exportProduct(const clap_plugin_t* p, const std::string& text)
 {
-    const auto first = text.find(' '), second = text.find(' ', first + 1);
-    std::optional<std::string> name, vendor, document;
-    if (first != std::string::npos && second != std::string::npos) {
-        name = fromBase64(text.substr(0, first));
-        vendor = fromBase64(text.substr(first + 1, second - first - 1));
-        document = fromBase64(text.substr(second + 1));
-    }
-    if (!name || !vendor || !document)
+    // base64 of the name, the vendor, the app's text and the notary profile, then 1 to ask where and
+    // the formats to make
+    std::vector<std::string> words { {} };
+    for (const char c : text)
+        if (c == ' ')
+            words.emplace_back();
+        else
+            words.back().push_back(c);
+    words.resize(6);
+    auto name = fromBase64(words[0]), vendor = fromBase64(words[1]), document = fromBase64(words[2]),
+         notary = fromBase64(words[3]);
+    if (!name || !vendor || !document || name->empty())
         return "{\"error\":\"The export was not understood.\"}";
     std::string state;
     const clap_ostream_t stream { &state, [](const clap_ostream_t* s, const void* data, uint64_t size) -> int64_t {
@@ -401,7 +411,15 @@ std::string exportProduct(const clap_plugin_t* p, const std::string& text)
     s.loaded.document.swap(*document);
     const bool saved = stateSave(p, &stream);
     s.loaded.document.swap(*document);
-    return saved ? product::start(*name, *vendor, std::move(state))
+    std::vector<std::string> knobs; // the host's parameters, for the description of an LV2 plugin
+    std::vector<double> values;
+    for (std::size_t i = 0; i < Params::count; ++i) {
+        const auto& slot = self(p).loaded.slots[i];
+        knobs.push_back(slot.used && !slot.name.empty() ? slot.name : "Param " + std::to_string(i + 1));
+        values.push_back(self(p).params.get(i));
+    }
+    return saved ? product::start(*name, *vendor, std::move(state), std::move(knobs), std::move(values), *notary,
+        words[4] == "1", words[5])
                  : "{\"error\":\"The plugin's state could not be read.\"}";
 }
 
@@ -416,12 +434,21 @@ ui::Callbacks uiCallbacks(const clap_plugin_t* p)
     // note played in the window, or something about presets.
     callbacks.call = [p](const std::string& op, int id, double value, const std::string& text) -> std::string {
         Plugin& s = self(p);
+        if (op == "menu" || op == "menu-pick") { // id: the parameter, value: the item picked
+            // With a pool the page names a knob by its number, not by the host's id of it.
+            const int i = manifest::pool ? id : Params::indexOf(id);
+            if (i < 0 || i >= static_cast<int>(Params::count))
+                return "{\"items\":[]}";
+            const auto param = static_cast<clap_id>(manifest::params[static_cast<std::size_t>(i)].id);
+            return op == "menu" ? openHostMenu(s.host, param, text)
+                                : pickHostMenu(s.host, param, static_cast<clap_id>(value));
+        }
         if (op.rfind("preset", 0) != 0 && op != "note" && manifest::pool) {
             std::string answer;
 #ifndef __wasm__
             if (services::fromPage(op, text, answer))
                 return answer;
-            if (op == "export") // base64 of the name, the vendor and the app's text for the product
+            if (op == "export")
                 return exportProduct(p, text);
             if (op == "export-result")
                 return product::result(id);
