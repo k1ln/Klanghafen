@@ -14,7 +14,8 @@
 //   await hafen.document(), hafen.setDocument(text)  the app's own text in the DAW project
 //   hafen.onCode(() => ...)         the code changed: hafen.info() has the new parameters. Without
 //                                   a listener the page reloads.
-//   await hafen.loadSample(channels, sampleRate)  sound for the code, a Float32Array per channel
+//   await hafen.loadSample(channels, sampleRate, name)  sound for the code, a Float32Array per
+//                                   channel, kept in the DAW project; await hafen.sample() reads it
 //   await hafen.store.get(key), .set(key, value)  settings on this computer
 //   hafen.saveFile(name, data, { ask }), hafen.openURL(url), hafen.keepAlive()
 //   await hafen.hostMenu(id, x, y), hafen.hostMenuPick(id, action)   the DAW's menu of a knob
@@ -138,10 +139,12 @@
             loading = false;
             return result;
         },
-        // Sound for code that takes it: a Float32Array per channel, at most two.
-        async loadSample(channels, sampleRate) {
+        // Sound for code that takes it: a Float32Array per channel, at most two. The plugin keeps
+        // it in the DAW project. No channels: it forgets the one it has.
+        async loadSample(channels, sampleRate, name = '') {
             const count = Math.min(2, channels.length), frames = channels[0]?.length ?? 0;
-            const { capacity } = await call('sample-begin', count, frames, String(sampleRate));
+            if (!count) return { ...await call('sample-clear'), capacity: 0, frames: 0 };
+            const { capacity } = await call('sample-begin', count, frames, `${sampleRate} ${utf8(name)}`);
             if (!capacity || !frames) return { ok: false, capacity: capacity ?? 0, frames: 0 };
             const kept = Math.min(frames, capacity), step = 0x40000;
             for (const channel of channels.slice(0, count))
@@ -150,6 +153,28 @@
                     await call('sample-data', 0, 0, base64(new Uint8Array(part.buffer)));
                 }
             return { ...await call('sample-end'), capacity, frames: kept };
+        },
+        // How many frames of sound the code takes, per channel; 0: none.
+        sampleCapacity: async () => (await call('sample-capacity')).capacity ?? 0,
+        // The sound the plugin holds, or null: { name, sampleRate, frames, channels }, the channels
+        // as Float32Arrays. Without `data` only how many there are.
+        async sample({ data = true } = {}) {
+            const { channels, frames, sampleRate, name } = await call('sample-info');
+            if (!frames) return null;
+            const info = { name, sampleRate, frames, channels };
+            if (!data) return info;
+            info.channels = [];
+            for (let channel = 0; channel < channels; channel++) {
+                const sound = new Float32Array(frames);
+                for (let at = 0; at < frames;) {
+                    const bytes = Uint8Array.from(atob((await call('sample-read', channel, at)).data), c => c.charCodeAt(0));
+                    if (!bytes.length) return null; // it was replaced meanwhile
+                    sound.set(new Float32Array(bytes.buffer), at);
+                    at += bytes.length >> 2;
+                }
+                info.channels.push(sound);
+            }
+            return info;
         },
         // Plugins with a pool are apps: they keep settings, save files and open links.
         store: {

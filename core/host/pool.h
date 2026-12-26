@@ -51,6 +51,7 @@ struct Sample {
     int channels = 0, frames = 0;
     float rate = 0;
     std::vector<float> data; // planar
+    std::string name;        // the file it came from, for the page to show
 };
 
 struct State {
@@ -62,8 +63,9 @@ struct State {
     std::string description, document;
     unsigned version = 0; // counts loads, so the window can tell
     bool active = false;
-    // Sound the window loaded, for this code. Not kept in the project: the window loads it again.
+    // Sound the window loaded, kept in the project like the code.
     Sample sample;
+    Sample coming;        // the next one, while it arrives
     std::string incoming; // bytes of the next one, as they arrive
 
     // Audio thread.

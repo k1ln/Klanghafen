@@ -42,7 +42,8 @@ real ranges, as in any plugin. Without an `onCode` listener the page reloads whe
 Only plugins with a pool have these.
 
 ```js
-await hafen.loadSample([left, right], 48000);   // Float32Arrays, for code that takes a sample
+await hafen.loadSample([left, right], 48000, 'voice.wav'); // Float32Arrays, for code that takes a sample
+const kept = await hafen.sample();              // null, or { name, sampleRate, frames, channels }
 await hafen.store.set('theme', 'dark');         // settings on this computer; get() reads them
 await hafen.saveFile('Patch.json', text);       // into Documents/<vendor>, never over a file
 await hafen.saveFile('Patch.json', text, { ask: true }); // the system's save dialog says where
@@ -114,4 +115,5 @@ cannot run, the plugin stays silent and keeps it, so saving again loses nothing.
   it from its own code.
 - No presets: they would belong to one version of the code.
 - In the browser preview `load` answers `{ ok: false }`, and the other calls above do nothing.
-- A loaded sample is not kept in the DAW project: the page loads it again.
+- A loaded sample is kept in the DAW project (up to 256 MB, as 32-bit floats), and by a product
+  made from the plugin. New code does not drop it; `loadSample([])` does.
