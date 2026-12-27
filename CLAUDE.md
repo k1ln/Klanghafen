@@ -62,7 +62,8 @@ Do not run `hafen dev` or `edit` to test: they run until stopped.
 | tools/preview.py | Its server: the plugin's files, the last build's errors |
 | tools/check.mjs | What `hafen check` runs: plays a .wasm and measures it |
 | vscode/ | The VS Code extension: runs `hafen dev` and shows that page. Plain JS, no build step |
-| docs/ | guide.md for users, status.md, formats.md |
+| docs/ | guide.md for users, status.md, formats.md. The .html files, site/, demo/ and img/ are the website: generated, do not edit |
+| web/site/ | The website's sources (GitHub Pages): `python3 tools/site.py` writes docs/, `node web/site/shots.mjs` the screenshots |
 | core/test/ | plugin_test.cpp: a small CLAP host; wclap_test.mjs: a small WebCLAP host; lv2_test.cpp and lv2_ui_test.cpp: LV2 hosts; template_test.cpp: the starters; dsp, reload, window |
 | docs/formats.md | What VST3 and Audio Unit cannot do here |
 | docs/simd.md | SIMD is on in every language. Read it before writing a reverb: four delay lines at a time |

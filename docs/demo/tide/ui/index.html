@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="themes.css">
+<script src="hafen.js"></script>
+<script src="kit.js"></script>
+<style>
+  :root { --accent: #4cc9f0; }
+  #water { height: 70px; border-radius: 8px; background: var(--track); position: relative; overflow: hidden; }
+  #level { position: absolute; left: 0; right: 0; bottom: 0; height: 100%;
+           background: linear-gradient(#4cc9f0, #1b4f7a); border-top: 2px solid #bdeeff; }
+</style>
+<body>
+  <header><h-name></h-name><h-presets></h-presets></header>
+
+  <!-- The water stands as high as the volume is, told by hafen_display in the audio code. -->
+  <div id="water"><div id="level"></div></div>
+
+  <h-panel name="Tremolo">
+    <h-knob param="Rate" log></h-knob>
+    <h-knob param="Depth"></h-knob>
+    <h-choice param="Shape"></h-choice>
+  </h-panel>
+
+  <script>
+    hafen.onDisplay(values => {
+      document.getElementById('level').style.height = `${values[0] * 100}%`;
+    });
+  </script>
+</body>

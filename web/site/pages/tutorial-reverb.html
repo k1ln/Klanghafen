@@ -1,0 +1,79 @@
+<div class="page-head"><div class="wrap">
+  <div class="eyebrow">Tutorial 3 · Rust · SIMD</div>
+  <h1>A reverb with its own window</h1>
+  <p class="lead narrow">Delay lines that feed each other until a click becomes a room. Written so that SIMD computes four lines at once,
+    with a window that lights up with every echo.</p>
+</div></div>
+<div class="wrap doc">
+  <aside>
+    <a href="#result">The result</a>
+    <a href="#idea">How a reverb works</a>
+    <a href="#simd">Four at a time</a>
+    <a href="#new">Make the plugin</a>
+    <a href="#sound">The sound</a>
+    <a href="#window">The window</a>
+    <a href="#speed">What SIMD gains</a>
+  </aside>
+  <article>
+    <section id="result">
+      <p>Switch it on and listen to the plucked strings. Then pick <b>Open Sea</b>, or choose <b>Noise bursts</b> as input.</p>
+      <div class="demo" data-demo="harbour"></div>
+    </section>
+
+    <section id="idea">
+      <h2><span class="num">1</span>How a reverb works</h2>
+      <p>A room sends back thousands of echoes. A <i>feedback delay network</i> makes them from a few delay lines
+        of different lengths: what comes out of each line goes back into all of them, a little quieter each time.</p>
+      {{fdn}}
+      <p>The lengths are prime numbers, so the echoes rarely fall on each other. A line’s gain is chosen so that it
+        has faded by 60&nbsp;dB after <b>Decay</b> seconds. A gentle lowpass in every line is <b>Damping</b>:
+        high notes die first, as they do in a real room. Two allpass filters at the front smear a click into a
+        small cloud, so the reverb does not start with separate echoes.</p>
+    </section>
+
+    <section id="simd">
+      <h2><span class="num">2</span>Four at a time</h2>
+      <p>Within one sample the eight lines do not depend on each other until they are mixed. So their damping and
+        gains can be computed side by side: WebAssembly SIMD does four 32 bit floats in one instruction.</p>
+      {{lanes}}
+      <p>In Rust you write a group of four as <code>[f32; 4]</code> and do the same thing to all four. The compiler
+        turns that into SIMD, and the code still compiles without it. <a href="https://github.com/k1ln/Klanghafen/blob/main/docs/simd.md">docs/simd.md</a>
+        has this core for C, C++, Zig, D, Nim and AssemblyScript too.</p>
+    </section>
+
+    <section id="new">
+      <h2><span class="num">3</span>Make the plugin</h2>
+      {{term}}
+$ ./hafen new harbour --language rust --type gain
+$ ./hafen edit harbour
+{{/term}}
+      {{code:web/site/tutorial/harbour/plugin.json|plugins/harbour/plugin.json}}
+    </section>
+
+    <section id="sound">
+      <h2><span class="num">4</span>The sound</h2>
+      <p>Replace <code>src/lib.rs</code>. Keep the <code>Cargo.toml</code> that <code>hafen new</code> made.</p>
+      {{code:web/site/tutorial/harbour/src/lib.rs|plugins/harbour/src/lib.rs}}
+      <div class="tip"><p>Gains and lengths are worked out in <code>update</code>, only when a setting changes.
+        A <code>powf</code> per line and per sample would cost more than the reverb itself.</p></div>
+    </section>
+
+    <section id="window">
+      <h2><span class="num">5</span>The window</h2>
+      <p>The audio code writes how loud each line is into its eight <code>hafen_display</code> slots. The page gets
+        them about thirty times a second with <code>hafen.onDisplay</code>, and draws one buoy for each on a
+        <code>&lt;canvas&gt;</code>. It is an ordinary web page.</p>
+      {{code:web/site/tutorial/harbour/ui/index.html|plugins/harbour/ui/index.html}}
+    </section>
+
+    <section id="speed">
+      <h2><span class="num">6</span>What SIMD gains</h2>
+      <p>Measured with a sixteen line version of this network:</p>
+      {{chart}}
+      <p>Part of the last step comes from the tidier way the code is written, with one frame of all lines side by
+        side in memory. The compiler flag alone does little, because it cannot turn a loop over single lines into
+        groups of four by itself.</p>
+      <div class="pager"><a class="btn" href="tutorial-synth.html">← A synth</a><a class="btn primary" href="reference.html">Reference →</a></div>
+    </section>
+  </article>
+</div>

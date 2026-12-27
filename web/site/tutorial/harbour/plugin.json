@@ -8,7 +8,7 @@
   "source": "src/lib.rs",
   "inputs": [{ "name": "Input", "channels": 2 }],
   "outputs": [{ "name": "Output", "channels": 2 }],
-  "window": [520, 380],
+  "window": [520, 350],
   "params": [
     { "id": 0, "name": "Decay", "min": 0.3, "max": 12, "default": 2.8, "unit": "s" },
     { "id": 1, "name": "Damping", "min": 0, "max": 100, "default": 35, "unit": "%" },

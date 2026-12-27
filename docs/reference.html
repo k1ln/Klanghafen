@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reference · Klanghafen</title>
+<meta name="description" content="Klanghafen is an open source audio plugin framework: write the sound in C, C++, Rust, Zig and more, the window in HTML, and get CLAP, VST3, Audio Unit and LV2 plugins with hot reload.">
+<meta property="og:title" content="Reference · Klanghafen">
+<meta property="og:description" content="Klanghafen is an open source audio plugin framework: write the sound in C, C++, Rust, Zig and more, the window in HTML, and get CLAP, VST3, Audio Unit and LV2 plugins with hot reload.">
+<meta property="og:image" content="https://k1ln.github.io/Klanghafen/img/editor.webp">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' aria-hidden='true'><circle cx='16' cy='16' r='15' fill='%2310213b'/><path d='M13 9h6l1.6 14h-9.2z' fill='%23e9f0fc'/><rect x='13.5' y='6' width='5' height='4' rx='1' fill='%23ffb454'/><path d='M12 15h8' stroke='%23ff7d6b' stroke-width='2.4'/><path d='M3 24c3-3 6-3 9 0s6 3 9 0 6-3 8 0' fill='none' stroke='%234cc9f0' stroke-width='2.2' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="site/site.css">
+</head>
+<body>
+<header class="nav"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#10213b"/><path d="M13 9h6l1.6 14h-9.2z" fill="#e9f0fc"/><rect x="13.5" y="6" width="5" height="4" rx="1" fill="#ffb454"/><path d="M12 15h8" stroke="#ff7d6b" stroke-width="2.4"/><path d="M3 24c3-3 6-3 9 0s6 3 9 0 6-3 8 0" fill="none" stroke="#4cc9f0" stroke-width="2.2" stroke-linecap="round"/></svg>Klanghafen</a>
+<nav><a href="start.html">Get started</a><a href="tutorials.html">Tutorials</a><a href="reference.html" aria-current=page>Reference</a><a href="index.html#play">Play</a><a href="https://github.com/k1ln/Klanghafen">GitHub</a></nav>
+</div></header>
+<main>
+<div class="page-head"><div class="wrap">
+  <div class="eyebrow">Reference</div>
+  <h1>Everything in one place</h1>
+  <p class="lead narrow">The contract, plugin.json, the sound library, the window’s controls and what works in which format.</p>
+</div></div>
+<div class="wrap doc">
+  <aside>
+    <a href="#contract">The contract</a>
+    <a href="#manifest">plugin.json</a>
+    <a href="#library">Sound library</a>
+    <a href="#controls">Window controls</a>
+    <a href="#bridge">Page and plugin</a>
+    <a href="#themes">Colour schemes</a>
+    <a href="#formats">Formats</a>
+    <a href="#more">More documents</a>
+  </aside>
+  <article>
+    <section id="contract">
+      <h2>The contract</h2>
+      <p>One <code>.wasm</code> file that imports nothing and exports <code>memory</code> and these functions.
+        The header <a href="https://github.com/k1ln/Klanghafen/blob/main/core/hafen_dsp.h">core/hafen_dsp.h</a> is the authority.</p>
+      <div class="scroll"><table>
+        <tr><th>Required</th><th></th></tr>
+        <tr><td><code>hafen_prepare(f32 sample_rate)</code></td><td>Reset all audio state.</td></tr>
+        <tr><td><code>hafen_input(bus, channel)</code></td><td>Address of 1024 floats. Only with inputs.</td></tr>
+        <tr><td><code>hafen_output(bus, channel)</code></td><td>Address of 1024 floats.</td></tr>
+        <tr><td><code>hafen_set_param(id, value)</code></td><td>The plain value as in plugin.json.</td></tr>
+        <tr><td><code>hafen_process(frames)</code></td><td>1 to 1024 frames.</td></tr>
+        <tr><th>Optional</th><th></th></tr>
+        <tr><td><code>hafen_reset</code></td><td>Silence now: drop voices and tails.</td></tr>
+        <tr><td><code>hafen_note_on</code>, <code>hafen_note_off</code></td><td>note id, channel, key, velocity</td></tr>
+        <tr><td><code>hafen_note_expression</code></td><td>volume, pan, tuning, vibrato, expression, brightness, pressure</td></tr>
+        <tr><td><code>hafen_midi</code>, <code>hafen_midi_out</code></td><td>other MIDI in, MIDI out</td></tr>
+        <tr><td><code>hafen_transport</code></td><td>tempo, song position, playing, time signature</td></tr>
+        <tr><td><code>hafen_set_offline</code></td><td>1 while the DAW renders</td></tr>
+        <tr><td><code>hafen_latency</code>, <code>hafen_tail</code></td><td>in samples</td></tr>
+        <tr><td><code>hafen_display</code></td><td>16 floats for the window</td></tr>
+      </table></div>
+    </section>
+
+    <section id="manifest">
+      <h2>plugin.json</h2>
+      <div class="code "><div class="name"><span>examples/compressor/plugin.json</span><button class="copy" type="button">Copy</button></div><pre><code>{
+  <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Hafen Compressor&quot;</span>,
+  <span class="s">&quot;id&quot;</span>: <span class="s">&quot;org.klanghafen.compressor&quot;</span>,
+  <span class="s">&quot;file&quot;</span>: <span class="s">&quot;HafenCompressor&quot;</span>,
+  <span class="s">&quot;au_code&quot;</span>: <span class="s">&quot;Cmp1&quot;</span>,
+  <span class="s">&quot;type&quot;</span>: <span class="s">&quot;effect&quot;</span>,
+  <span class="s">&quot;language&quot;</span>: <span class="s">&quot;rust&quot;</span>,
+  <span class="s">&quot;source&quot;</span>: <span class="s">&quot;src/lib.rs&quot;</span>,
+  <span class="s">&quot;inputs&quot;</span>: [{ <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Input&quot;</span>, <span class="s">&quot;channels&quot;</span>: <span class="n">2</span> }, { <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Sidechain&quot;</span>, <span class="s">&quot;channels&quot;</span>: <span class="n">2</span> }],
+  <span class="s">&quot;outputs&quot;</span>: [{ <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Output&quot;</span>, <span class="s">&quot;channels&quot;</span>: <span class="n">2</span> }],
+  <span class="s">&quot;params&quot;</span>: [
+    { <span class="s">&quot;id&quot;</span>: <span class="n">0</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Threshold&quot;</span>, <span class="s">&quot;min&quot;</span>: -<span class="n">60</span>, <span class="s">&quot;max&quot;</span>: <span class="n">0</span>, <span class="s">&quot;default&quot;</span>: -<span class="n">18</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;dB&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">1</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Ratio&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">1</span>, <span class="s">&quot;max&quot;</span>: <span class="n">20</span>, <span class="s">&quot;default&quot;</span>: <span class="n">4</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;: 1&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">2</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Attack&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">0.1</span>, <span class="s">&quot;max&quot;</span>: <span class="n">200</span>, <span class="s">&quot;default&quot;</span>: <span class="n">10</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;ms&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">3</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Release&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">10</span>, <span class="s">&quot;max&quot;</span>: <span class="n">1000</span>, <span class="s">&quot;default&quot;</span>: <span class="n">100</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;ms&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">4</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Makeup&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">0</span>, <span class="s">&quot;max&quot;</span>: <span class="n">24</span>, <span class="s">&quot;default&quot;</span>: <span class="n">0</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;dB&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">5</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Lookahead&quot;</span>, <span class="s">&quot;labels&quot;</span>: [<span class="s">&quot;Off&quot;</span>, <span class="s">&quot;5 ms&quot;</span>] },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">6</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Key&quot;</span>, <span class="s">&quot;labels&quot;</span>: [<span class="s">&quot;Input&quot;</span>, <span class="s">&quot;Sidechain&quot;</span>] }
+  ],
+  <span class="s">&quot;presets&quot;</span>: [
+    { <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Gentle&quot;</span>, <span class="s">&quot;values&quot;</span>: { <span class="s">&quot;Ratio&quot;</span>: <span class="n">2</span>, <span class="s">&quot;Attack&quot;</span>: <span class="n">20</span>, <span class="s">&quot;Release&quot;</span>: <span class="n">200</span> } },
+    { <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Punchy&quot;</span>, <span class="s">&quot;values&quot;</span>: { <span class="s">&quot;Threshold&quot;</span>: -<span class="n">24</span>, <span class="s">&quot;Attack&quot;</span>: <span class="n">30</span>, <span class="s">&quot;Release&quot;</span>: <span class="n">80</span>, <span class="s">&quot;Makeup&quot;</span>: <span class="n">4</span> } },
+    { <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Ducking&quot;</span>, <span class="s">&quot;values&quot;</span>: { <span class="s">&quot;Threshold&quot;</span>: -<span class="n">30</span>, <span class="s">&quot;Ratio&quot;</span>: <span class="n">8</span>, <span class="s">&quot;Attack&quot;</span>: <span class="n">5</span>, <span class="s">&quot;Release&quot;</span>: <span class="n">250</span>, <span class="s">&quot;Key&quot;</span>: <span class="s">&quot;Sidechain&quot;</span> } }
+  ]
+}</code></pre></div>
+      <div class="scroll"><table>
+        <tr><th>Key</th><th>Meaning</th></tr>
+        <tr><td><code>type</code></td><td><code>effect</code> or <code>instrument</code></td></tr>
+        <tr><td><code>inputs</code>, <code>outputs</code></td><td>up to 8 buses of 1 to 16 channels; the first is the main bus</td></tr>
+        <tr><td><code>params</code></td><td><code>id</code>, <code>name</code>, <code>min</code>, <code>max</code>, <code>default</code>, <code>unit</code>. With <code>labels</code> it is a choice; <code>"steps": true</code> makes a whole number.</td></tr>
+        <tr><td><code>presets</code></td><td>values by parameter name. Add new ones at the end.</td></tr>
+        <tr><td><code>window</code></td><td><code>[width, height]</code></td></tr>
+        <tr><td><code>midi_in</code>, <code>midi_out</code></td><td>optional</td></tr>
+        <tr><td><code>notices</code></td><td>your license files, added to the plugin’s list of licenses</td></tr>
+      </table></div>
+    </section>
+
+    <section id="library">
+      <h2>Sound library</h2>
+      <p>In C, C++, Rust, Zig, AssemblyScript, Go, Nim and D, with the same names and numbers.
+        Faust brings its own. <a href="https://github.com/k1ln/Klanghafen/blob/main/docs/library.md">docs/library.md</a> shows how each language writes them.</p>
+      <div class="scroll"><table>
+        <tr><th>Block</th><th>What it is</th></tr>
+        <tr><td><code>Osc</code>, <code>Noise</code></td><td>sine, saw, square, triangle; white noise</td></tr>
+        <tr><td><code>Adsr</code></td><td>envelope</td></tr>
+        <tr><td><code>OnePole</code>, <code>Biquad</code>, <code>Svf</code>, <code>Ladder</code>, <code>DcBlock</code></td><td>filters, from a simple lowpass to the Moog ladder</td></tr>
+        <tr><td><code>Delay</code>, <code>Echo</code>, <code>Chorus</code>, <code>PitchShift</code></td><td>time effects</td></tr>
+        <tr><td><code>Drive</code>, <code>Compressor</code></td><td>loudness and colour, with a sidechain</td></tr>
+        <tr><td><code>PrcRev</code>, <code>JcRev</code>, <code>NRev</code>, <code>Freeverb</code></td><td>reverbs</td></tr>
+        <tr><td><code>Pluck</code>, <code>Clarinet</code>, <code>Flute</code></td><td>physical models</td></tr>
+      </table></div>
+      <p class="muted">The reverbs, chorus, pitch shifter and the three instruments are ports of the
+        <a href="https://github.com/thestk/stk">Synthesis ToolKit</a> by Perry R. Cook and Gary P. Scavone
+        (<a href="https://github.com/k1ln/Klanghafen/blob/main/lib/LICENSE-STK.txt">license</a>).</p>
+    </section>
+
+    <section id="controls">
+      <h2>Window controls</h2>
+      <div class="scroll"><table>
+        <tr><th>Element</th><th>For</th><th>Attributes</th></tr>
+        <tr><td><code>&lt;h-knob&gt;</code>, <code>&lt;h-slider&gt;</code></td><td>a number</td><td><code>param</code>, <code>label</code>, <code>log</code>, <code>vertical</code></td></tr>
+        <tr><td><code>&lt;h-toggle&gt;</code></td><td>on or off</td><td><code>param</code>, <code>label</code></td></tr>
+        <tr><td><code>&lt;h-choice&gt;</code>, <code>&lt;h-select&gt;</code></td><td>a choice, as buttons or a list</td><td><code>param</code>, <code>label</code></td></tr>
+        <tr><td><code>&lt;h-stepper&gt;</code></td><td>whole steps</td><td><code>param</code>, <code>step</code></td></tr>
+        <tr><td><code>&lt;h-xy&gt;</code></td><td>two numbers on a pad</td><td><code>x</code>, <code>y</code></td></tr>
+        <tr><td><code>&lt;h-adsr&gt;</code></td><td>an envelope to drag</td><td><code>attack</code>, <code>decay</code>, <code>sustain</code>, <code>release</code></td></tr>
+        <tr><td><code>&lt;h-controls&gt;</code></td><td>one control per parameter</td><td></td></tr>
+        <tr><td><code>&lt;h-name&gt;</code>, <code>&lt;h-presets&gt;</code>, <code>&lt;h-meter&gt;</code></td><td>name, presets, level</td><td></td></tr>
+        <tr><td><code>&lt;h-keyboard&gt;</code></td><td>keys of an instrument</td><td><code>octaves</code>, <code>start</code></td></tr>
+      </table></div>
+      <p>Drag a knob, hold Shift for fine steps, double click for the default, double click the value to type
+        one (<code>2.5k</code> works). <code>&lt;h-panel name="…"&gt;</code> and <code>&lt;h-row&gt;</code> lay them out.</p>
+      <figure><img src="img/default-window.webp" alt="The default window: one control for every parameter" style="max-width:min(520px,100%); display:block; margin:0 auto; border-radius:12px; border:1px solid var(--line-2)">
+        <figcaption>Without a page of your own, a plugin gets this window.</figcaption></figure>
+    </section>
+
+    <section id="bridge">
+      <h2>Page and plugin</h2>
+      <p><code>hafen.js</code> is the only link between a page and its plugin, and it works the same in the DAW,
+        the browser and a web host.</p>
+      <div class="code "><div class="name"><span>ui/hafen.js</span><button class="copy" type="button">Copy</button></div><pre><code><span class="k">const</span> { name, instrument, params } = await hafen.<span class="f">info</span>();   <span class="c">// from plugin.json</span>
+hafen.<span class="f">set</span>(id, value);                       <span class="c">// change a parameter</span>
+hafen.<span class="f">begin</span>(id); hafen.<span class="k">end</span>(id);             <span class="c">// around a drag: one gesture in the DAW</span>
+hafen.<span class="f">onChange</span>((id, value) =&gt; {});          <span class="c">// at the start, and whenever a value changes</span>
+hafen.<span class="f">note</span>(<span class="n">60</span>, <span class="n">0.8</span>); hafen.<span class="f">note</span>(<span class="n">60</span>, <span class="n">0</span>);     <span class="c">// play a key, and let it go</span>
+hafen.<span class="f">onLevel</span>(([left, right]) =&gt; {});       <span class="c">// the output&#x27;s peak</span>
+hafen.<span class="f">onDisplay</span>(values =&gt; {});              <span class="c">// the 16 numbers of hafen_display</span>
+await hafen.<span class="f">presets</span>();                      <span class="c">// { factory, user, canSave }</span>
+hafen.<span class="f">loadPreset</span>(name, user); hafen.<span class="f">savePreset</span>(name); hafen.<span class="f">deletePreset</span>(name);</code></pre></div>
+    </section>
+
+    <section id="themes">
+      <h2>Colour schemes</h2>
+      <p>Link <code>themes.css</code> after <code>kit.css</code> and name one on the body, or set the variables yourself.</p>
+      <p><code>bauhaus brutalist color-pop digital-fm glassmorphism hardware-faceplate header-bars hybrid-indigo minimal
+        modern-flagship mono-flat neon-cyberpunk pro-tool silver-rack skeuomorphic terminal-phosphor vintage-analog wood-taupe</code></p>
+      <div class="gallery">
+        <figure><img src="img/themes/neon-cyberpunk.webp" alt="neon-cyberpunk"><figcaption>neon-cyberpunk</figcaption></figure>
+        <figure><img src="img/themes/bauhaus.webp" alt="bauhaus"><figcaption>bauhaus</figcaption></figure>
+        <figure><img src="img/themes/glassmorphism.webp" alt="glassmorphism"><figcaption>glassmorphism</figcaption></figure>
+      </div>
+    </section>
+
+    <section id="formats">
+      <h2>Formats</h2>
+      <p>Klanghafen plugins are CLAP plugins. VST3 and Audio Unit are made from them by
+        <a href="https://github.com/free-audio/clap-wrapper">clap-wrapper</a>, LV2 by a layer of its own.</p>
+      <div class="scroll"><table>
+        <tr><th>Format</th><th>State</th></tr>
+        <tr><td>CLAP, VST3</td><td><span class="yes">Validators pass, renders in REAPER</span> on macOS</td></tr>
+        <tr><td>Audio Unit (v2)</td><td><span class="yes">Passes auval</span>, macOS</td></tr>
+        <tr><td>LV2</td><td><span class="yes">Tested with a small host</span>; a window also in REAPER on macOS</td></tr>
+        <tr><td>WebCLAP</td><td><span class="yes">Tried in the WebCLAP browser host</span></td></tr>
+        <tr><td>Standalone app</td><td>Built where it can be; not signed yet</td></tr>
+        <tr><td>AAX</td><td><span class="part">Builds, never run in Pro Tools</span>; no sidechain</td></tr>
+        <tr><td>Windows, Linux</td><td><span class="part">Built and tested by CI, not yet tried in a DAW</span></td></tr>
+      </table></div>
+      <p>What each format can pass on is in <a href="https://github.com/k1ln/Klanghafen/blob/main/docs/formats.md">docs/formats.md</a>.</p>
+    </section>
+
+    <section id="more">
+      <h2>More documents</h2>
+      <ul>
+        <li><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/guide.md">Guide</a>: the editor, VS Code, presets, AAX, WebCLAP, signing</li>
+        <li><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/ui.md">The window</a> and <a href="https://github.com/k1ln/Klanghafen/blob/main/docs/library.md">the sound library</a></li>
+        <li><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/pool.md">Replaceable sound code</a>: plugins that take new code while they run, and <a href="https://github.com/k1ln/Klanghafen/blob/main/docs/compilers.md">the compiler pack</a></li>
+        <li><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/simd.md">SIMD</a> and <a href="https://github.com/k1ln/Klanghafen/blob/main/docs/status.md">status</a></li>
+        <li><a href="https://github.com/k1ln/Klanghafen/blob/main/CLAUDE.md">For AI agents</a>: how the code is laid out</li>
+      </ul>
+    </section>
+  </article>
+</div>
+
+</main>
+<footer><div class="wrap">
+<div>Klanghafen is open source under the <a href="https://github.com/k1ln/Klanghafen/blob/main/LICENSE.md">MIT license</a>.<br>
+<span class="muted">VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units is a trademark of
+Apple Inc. AAX and Pro Tools are trademarks of Avid Technology, Inc.</span></div>
+<div><a href="https://github.com/k1ln/Klanghafen">Source</a><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/guide.md">Guide</a><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/status.md">Status</a></div>
+</div></footer>
+<script src="site/site.js"></script>
+
+</body>
+</html>

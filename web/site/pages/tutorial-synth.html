@@ -1,0 +1,88 @@
+<div class="page-head"><div class="wrap">
+  <div class="eyebrow">Tutorial 2 · C++ · instrument</div>
+  <h1>Build a synth</h1>
+  <p class="lead narrow">Eight voices with a saw, a sub octave, a ladder filter and an envelope each, into a stereo chorus.
+    All of it from the blocks of the sound library.</p>
+</div></div>
+<div class="wrap doc">
+  <aside>
+    <a href="#result">The result</a>
+    <a href="#chain">The signal chain</a>
+    <a href="#new">Make the plugin</a>
+    <a href="#sound">The sound</a>
+    <a href="#notes">Notes and voices</a>
+    <a href="#envelope">Envelope and filter</a>
+    <a href="#window">The window</a>
+    <a href="#more">Make it yours</a>
+  </aside>
+  <article>
+    <section id="result">
+      <p>Play it with the keys below the knobs, or your computer keys <b>A</b> to <b>K</b>. Try the presets.</p>
+      <div class="demo" data-demo="lantern"></div>
+    </section>
+
+    <section id="chain">
+      <h2><span class="num">1</span>The signal chain</h2>
+      {{voice}}
+    </section>
+
+    <section id="new">
+      <h2><span class="num">2</span>Make the plugin</h2>
+      {{term}}
+$ ./hafen new lantern --language cpp --type synth
+$ ./hafen edit lantern
+{{/term}}
+      <p>Replace <code>plugin.json</code>. <code>"type": "instrument"</code> gives it MIDI in and no audio input,
+        and <code>window</code> sets the size of its window.</p>
+      {{code:web/site/tutorial/lantern/plugin.json|plugins/lantern/plugin.json}}
+    </section>
+
+    <section id="sound">
+      <h2><span class="num">3</span>The sound</h2>
+      <p>Replace <code>synth.cpp</code>. <code>hafen_lib.hpp</code> has the blocks in <code>namespace hf</code>:
+        each one is <code>init</code>ed in <code>hafen_prepare</code>, cleared in <code>hafen_reset</code>, and
+        asked for one sample at a time.</p>
+      {{code:web/site/tutorial/lantern/synth.cpp|plugins/lantern/synth.cpp}}
+    </section>
+
+    <section id="notes">
+      <h2><span class="num">4</span>Notes and voices</h2>
+      <p><code>hafen_note_on</code> receives a MIDI key from 0 to 127 and a velocity from 0 to 1. The synth has
+        eight voices; a new note takes a silent one, or else the oldest, which is called <i>voice stealing</i>.</p>
+      <p><code>hafen_note_off</code> may name a note by id, channel or key, and <code>-1</code> means “any”. The
+        host splits its audio blocks, so a note starts on exactly its own sample.</p>
+      <p><code>hafen_tail</code> tells the DAW how long the sound rings after the last note, so that it does not cut
+        off the release when it renders.</p>
+    </section>
+
+    <section id="envelope">
+      <h2><span class="num">5</span>Envelope and filter</h2>
+      <p>An envelope shapes each note over time. Here the same envelope sets the loudness and, squared, opens the
+        filter: that is <b>Sweep</b>.</p>
+      {{adsr}}
+      <p>Working out filter coefficients takes a few functions like <code>tanh</code>. Doing it for every sample
+        would be wasted work, so the filter is set every 32 samples, while the envelope still moves on every one.</p>
+    </section>
+
+    <section id="window">
+      <h2><span class="num">6</span>The window</h2>
+      <p>The XY pad moves cutoff and resonance together, <code>&lt;h-adsr&gt;</code> draws the envelope with points
+        to drag, and <code>&lt;h-keyboard&gt;</code> plays the synth.</p>
+      {{code:web/site/tutorial/lantern/ui/index.html|plugins/lantern/ui/index.html}}
+    </section>
+
+    <section id="more">
+      <h2><span class="num">7</span>Make it yours</h2>
+      <p>Some things to try, each a few lines:</p>
+      <ul>
+        <li>Detune a second saw by a few cents: <code>v.saw2.freq(v.hz * 1.004f)</code>.</li>
+        <li>Put an echo after the chorus with <code>hf::Echo</code>.</li>
+        <li>Export <code>hafen_midi</code> and use pitch bend to move <code>v.hz</code>.</li>
+        <li>Pick a colour scheme: <code>&lt;link rel="stylesheet" href="themes.css"&gt;</code> and
+          <code>&lt;body class="bauhaus"&gt;</code>. See the <a href="reference.html#themes">schemes</a>.</li>
+      </ul>
+      <p>Then run <code>./hafen check lantern</code>: it plays a note and tells you if anything went silent or broke.</p>
+      <div class="pager"><a class="btn" href="tutorial-tremolo.html">← A tremolo</a><a class="btn primary" href="tutorial-reverb.html">Next: a reverb →</a></div>
+    </section>
+  </article>
+</div>

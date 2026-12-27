@@ -1,0 +1,198 @@
+<section class="hero">
+  {{hero}}
+  <div class="words wrap">
+    <div class="eyebrow">An open source framework for audio plugins</div>
+    <h1>Write the sound once.<br><em>Get every plugin.</em></h1>
+    <p class="lead">Audio effects and instruments in nine languages, windows in plain HTML, and hot reload.
+      <em>Klanghafen</em> is German for “sound harbour”.</p>
+    <div class="buttons center">
+      <a class="btn primary" href="start.html">Get started</a>
+      <a class="btn" href="#play">▶ Play a plugin in your browser</a>
+    </div>
+  </div>
+</section>
+
+<div class="wrap lift">
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span>./hafen edit lantern</span></div>
+    <img src="img/editor.webp" alt="The Klanghafen editor: the C++ source of a synth beside its window, a keyboard and an oscilloscope showing the sound">
+  </div>
+  <figcaption>The editor that comes with it: your code, your plugin’s window, keys and a scope. Save, and the new sound plays.</figcaption>
+</div>
+
+<section>
+  <div class="wrap">
+    <div class="center narrow">
+      <div class="eyebrow">How it works</div>
+      <h2>Two files of yours. Every format.</h2>
+      <p class="lead">Your audio code is compiled to one WebAssembly module. Your window is an HTML page.
+        Klanghafen does the rest: the formats, the host’s parameters, presets, saving, the window.</p>
+    </div>
+    {{pipeline}}
+  </div>
+</section>
+
+<section class="tint" id="play">
+  <div class="wrap">
+    <div class="center narrow">
+      <div class="eyebrow">Try it here</div>
+      <h2>These are the plugins, running</h2>
+      <p class="lead">The same <code>.wasm</code> and the same window as in a DAW. Switch one on.</p>
+    </div>
+    <div class="tabbed">
+      <div class="tabs" role="tablist" style="justify-content:center; margin-bottom:22px">
+        <button type="button" role="tab" aria-selected="true">Lantern · synth</button>
+        <button type="button" role="tab" aria-selected="false">Harbour · reverb</button>
+        <button type="button" role="tab" aria-selected="false">Tide · tremolo</button>
+      </div>
+      <div class="panel" role="tabpanel">
+        <div class="demo" data-demo="lantern"></div>
+        <p class="center muted" style="margin-top:14px">C++, built from the sound library. <a href="tutorial-synth.html">Build it yourself →</a></p>
+      </div>
+      <div class="panel" role="tabpanel" hidden>
+        <div class="demo" data-demo="harbour"></div>
+        <p class="center muted" style="margin-top:14px">Rust with SIMD, and a window drawn on a canvas. <a href="tutorial-reverb.html">Build it yourself →</a></p>
+      </div>
+      <div class="panel" role="tabpanel" hidden>
+        <div class="demo" data-demo="tide"></div>
+        <p class="center muted" style="margin-top:14px">Sixty lines of C. <a href="tutorial-tremolo.html">Build it yourself →</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split">
+    <div>
+      <div class="eyebrow">Your language</div>
+      <h2>Nine of them</h2>
+      <p>C, C++, Rust, Zig, AssemblyScript, Go, Nim, D and Faust. A plugin implements one short
+        <a href="reference.html#contract">contract</a>: prepare, set a parameter, process a block.
+        Here is the same gain plugin in each. These are the real starters that <code>hafen new</code> copies.</p>
+      <p>The <a href="reference.html#library">sound library</a> has the same oscillators, filters, echoes,
+        reverbs and instruments in eight of them, with the same names and numbers. A test plays every block
+        in every language and compares it with C.</p>
+    </div>
+    <div>{{languages}}</div>
+  </div>
+</section>
+
+<section class="tint">
+  <div class="wrap">
+    <div class="center narrow">
+      <div class="eyebrow">What you get</div>
+      <h2>Made to be worked in</h2>
+    </div>
+    <div class="cards">
+      <div class="card"><h3>⚡ Save, and hear it</h3><p><code>hafen dev</code> rebuilds on every save. The new sound plays in your DAW and in the browser without reloading the plugin.</p></div>
+      <div class="card"><h3>🎚️ Ready controls</h3><p>Knobs, sliders, XY pad, envelope, keys, meter and presets as HTML elements: <code>&lt;h-knob param="Cutoff"&gt;</code> and nothing else.</p></div>
+      <div class="card"><h3>🧱 Ready blocks</h3><p>Oscillators, filters, delays, chorus, compressor, reverbs, plucked strings. Chain them in your language’s own way.</p></div>
+      <div class="card"><h3>🤖 Good for AI agents</h3><p><code>hafen check</code> builds and plays a plugin with no DAW and no ears, and reports errors with file and line, silence and broken numbers.</p></div>
+      <div class="card"><h3>🎹 Real plugins</h3><p>Instruments and effects, sidechain, MIDI, surround, note expression, presets, sample accurate automation.</p></div>
+      <div class="card"><h3>🔒 Safe by build</h3><p>Your audio code imports nothing: it cannot open files or the network. A crash in it gives silence, not a crashed DAW.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="center narrow">
+      <div class="eyebrow">Hot reload</div>
+      <h2>The plugin stays. The sound changes.</h2>
+    </div>
+    {{reload}}
+    <div class="split" style="margin-top:56px">
+      <div>
+        <h3>Know it works without listening</h3>
+        <p>One command builds the audio code and plays it: an effect gets a tone and noise, an instrument a note.
+          Scripts and AI agents read the answer as JSON; the exit code is 0 only if all is well.</p>
+        {{term}}
+$ ./hafen check lantern --json
+{
+  "ok": true,
+  "plugin": "Lantern",
+  "built": true,
+  "problems": [],
+  "errors": [],
+  "warnings": [],
+  "notes": [],
+  "sound": {
+    "peak_db": -18.5,
+    "rms_db": -32.4,
+    "cpu_percent": 0.2,
+    "latency_samples": 0,
+    "level_at_end_db": null
+  }
+}
+{{/term}}
+      </div>
+      <figure class="frame">
+        <div class="bar"><i></i><i></i><i></i><span>a build error, marked at its line</span></div>
+        <img src="img/editor-error.webp" alt="The editor marking a compile error at its line while the previous version keeps playing">
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="tint">
+  <div class="wrap">
+    <div class="center narrow">
+      <div class="eyebrow">The window</div>
+      <h2>Plain HTML, any look</h2>
+      <p class="lead">No framework, no build step. Use the ready controls, one of eighteen colour schemes, or draw everything yourself.</p>
+    </div>
+    <div class="gallery">
+      <figure><img src="img/themes/default.webp" alt="The synth window in its own dark amber look"><figcaption>Lantern’s own</figcaption></figure>
+      <figure><img src="img/themes/neon-cyberpunk.webp" alt="The synth window in the neon cyberpunk scheme"><figcaption>neon-cyberpunk</figcaption></figure>
+      <figure><img src="img/themes/bauhaus.webp" alt="The synth window in the bauhaus scheme"><figcaption>bauhaus</figcaption></figure>
+      <figure><img src="img/themes/vintage-analog.webp" alt="The synth window in the vintage analog scheme"><figcaption>vintage-analog</figcaption></figure>
+      <figure><img src="img/themes/glassmorphism.webp" alt="The synth window in the glassmorphism scheme"><figcaption>glassmorphism</figcaption></figure>
+      <figure><img src="img/themes/terminal-phosphor.webp" alt="The synth window in the terminal phosphor scheme"><figcaption>terminal-phosphor</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split flip">
+    <div>
+      <div class="eyebrow">Speed</div>
+      <h2>SIMD in every language</h2>
+      <p>Everything is compiled with WebAssembly SIMD: four floats in one instruction. Switching it on is not
+        enough by itself, because filters and feedback run sample by sample. Code written for it gains a lot:
+        a reverb whose delay lines are computed four at a time needs less than a quarter of the time.</p>
+      <p><a href="tutorial-reverb.html">See how the Harbour reverb does it →</a></p>
+    </div>
+    <div>{{chart}}</div>
+  </div>
+</section>
+
+<section class="tint">
+  <div class="wrap">
+    <div class="center narrow">
+      <div class="eyebrow">Inside</div>
+      <h2>What runs where</h2>
+      <p class="lead">The audio thread never loads, compiles or frees anything. It runs your module in
+        <a href="https://wasmtime.dev">Wasmtime</a>, with bounds checks and no signal handlers in your host.</p>
+    </div>
+    {{inside}}
+  </div>
+</section>
+
+<section>
+  <div class="wrap center">
+    <h2>Set sail</h2>
+    <div class="narrow center">
+      {{term}}
+$ git clone https://github.com/k1ln/Klanghafen && cd Klanghafen
+$ python3 tools/setup.py      # the compilers, into build/tools
+$ ./hafen edit synth          # opens the editor with the example synth
+{{/term}}
+    </div>
+    <div class="buttons center">
+      <a class="btn primary" href="start.html">Get started</a>
+      <a class="btn" href="tutorials.html">Read the tutorials</a>
+    </div>
+    <p class="muted" style="margin-top:28px">A young project: built and tested on macOS, Windows and Linux, and tried in a DAW
+      (REAPER) on macOS only. <a href="reference.html#formats">What works where</a>.</p>
+  </div>
+</section>

@@ -1,0 +1,109 @@
+<div class="page-head"><div class="wrap">
+  <div class="eyebrow">Tutorial 1 · C · effect</div>
+  <h1>Your first effect: a tremolo</h1>
+  <p class="lead narrow">The volume rises and falls, like water in a harbour. About sixty lines of C, and you will know how every
+    Klanghafen plugin works.</p>
+</div></div>
+<div class="wrap doc">
+  <aside>
+    <a href="#result">The result</a>
+    <a href="#idea">The idea</a>
+    <a href="#new">Make the plugin</a>
+    <a href="#describe">Describe it</a>
+    <a href="#sound">The sound</a>
+    <a href="#check">Check and hear it</a>
+    <a href="#window">Give it a window</a>
+    <a href="#ship">Ship it</a>
+  </aside>
+  <article>
+    <section id="result">
+      <p>This is where you are heading. Switch it on, then turn <b>Depth</b> and try <b>Square</b>.</p>
+      <div class="demo" data-demo="tide"></div>
+    </section>
+
+    <section id="idea">
+      <h2><span class="num">1</span>The idea</h2>
+      <p>A tremolo multiplies the sound by a slow wave. Where the wave is high, the sound is loud; where it is
+        low, it is quiet. <b>Rate</b> sets how fast the wave is, <b>Depth</b> how far down it goes.</p>
+      {{tremolo}}
+    </section>
+
+    <section id="new">
+      <h2><span class="num">2</span>Make the plugin</h2>
+      <p>With <a href="start.html">Klanghafen set up</a>, start from the gain starter in C:</p>
+      {{term}}
+$ ./hafen new tide --language c --type gain
+{{/term}}
+      <p>You now have <code>plugins/tide/</code> with two files: <code>plugin.json</code> says what the plugin is,
+        <code>gain.c</code> is what it sounds like. The build finds the folder on its own.</p>
+    </section>
+
+    <section id="describe">
+      <h2><span class="num">3</span>Describe it</h2>
+      <p>Replace <code>plugin.json</code> with this. Three parameters: two numbers and one choice. A choice has
+        <code>labels</code> instead of a range. The presets appear in the plugin’s window and in the DAW.</p>
+      {{code:web/site/tutorial/tide/plugin.json|plugins/tide/plugin.json}}
+      <div class="tip"><p>The <code>id</code> of a parameter is what saved projects remember, so never reuse one.
+        Change the plugin’s own <code>id</code> from <code>com.example.…</code> to yours before you share it.</p></div>
+    </section>
+
+    <section id="sound">
+      <h2><span class="num">4</span>The sound</h2>
+      <p>Replace <code>gain.c</code> with this:</p>
+      {{code:web/site/tutorial/tide/gain.c|plugins/tide/gain.c}}
+      <p>Your code is compiled into one <code>.wasm</code> file that imports nothing. The plugin around it calls
+        these functions, and nothing else:</p>
+      <div class="scroll"><table>
+        <tr><th>Function</th><th>When</th></tr>
+        <tr><td><code>hafen_prepare(rate)</code></td><td>Before anything plays: reset all state.</td></tr>
+        <tr><td><code>hafen_input</code>, <code>hafen_output</code></td><td>Where the audio of each bus and channel is.</td></tr>
+        <tr><td><code>hafen_set_param(id, value)</code></td><td>A knob has a new value, in the unit of plugin.json: Hz, %, not 0 to 1.</td></tr>
+        <tr><td><code>hafen_process(frames)</code></td><td>Read the inputs, fill the outputs. Up to 1024 frames.</td></tr>
+        <tr><td><code>hafen_display()</code></td><td>Optional: 16 numbers for the window.</td></tr>
+      </table></div>
+      {{lifecycle}}
+      <p>Two details make it sound right. The gain follows its target smoothly, so a square wave does not click.
+        And right after <code>hafen_prepare</code> it jumps to the value (<code>fresh</code>), so the first sample
+        is already correct and nothing fades in.</p>
+      <div class="tip"><p>Everything after <code>hafen_prepare</code> runs on the audio thread: no allocation, no
+        locks, no files. Your module cannot do most of that anyway.</p></div>
+    </section>
+
+    <section id="check">
+      <h2><span class="num">5</span>Check and hear it</h2>
+      <p><code>hafen check</code> builds the code and plays it without a DAW. It tells you about compile errors,
+        silence, broken numbers, and whether each parameter changes anything.</p>
+      {{term}}
+$ ./hafen check tide
+hafen: sound: peak_db -12.1, rms_db -20.3, cpu_percent 0.0, latency_samples 0
+hafen: ok
+$ ./hafen edit tide        # the editor in your browser
+{{/term}}
+      <p>In the editor, choose <b>saw</b> as the input and turn the knobs. Change <code>0.005f</code> in the code and
+        save: the new sound plays. If the code does not compile, the line is marked and the previous version
+        keeps playing.</p>
+      <figure class="frame"><div class="bar"><i></i><i></i><i></i><span>a build error</span></div>
+        <img src="img/editor-error.webp" alt="A compile error marked at its line in the editor"></figure>
+      <p>To hear it in your DAW, run <code>./hafen dev tide</code> instead, and add <b>Tide</b> to a track.</p>
+    </section>
+
+    <section id="window">
+      <h2><span class="num">6</span>Give it a window</h2>
+      <p>You already have one: knobs for every parameter, presets and a level meter. For your own, make
+        <code>plugins/tide/ui/index.html</code>. The controls are HTML elements; <code>param</code> is a name from
+        plugin.json. The water level comes from <code>hafen_display</code> in your C code.</p>
+      {{code:web/site/tutorial/tide/ui/index.html|plugins/tide/ui/index.html}}
+      <figure><img src="img/window-tide.webp" style="max-width:min(460px,100%); display:block; margin:0 auto; border-radius:12px; border:1px solid var(--line-2)" alt="The finished Tide window"></figure>
+    </section>
+
+    <section id="ship">
+      <h2><span class="num">7</span>Ship it</h2>
+      {{term}}
+$ cmake -B build -DHAFEN_PLUGINS=plugins/tide
+$ cmake --build build -j12           # CLAP, VST3, AU, LV2, WebCLAP in build/plugins
+$ ./hafen sign tide --profile NAME   # macOS: signed and notarized
+{{/term}}
+      <div class="pager"><a class="btn" href="start.html">← Get started</a><a class="btn primary" href="tutorial-synth.html">Next: build a synth →</a></div>
+    </section>
+  </article>
+</div>

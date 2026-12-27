@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get started · Klanghafen</title>
+<meta name="description" content="Klanghafen is an open source audio plugin framework: write the sound in C, C++, Rust, Zig and more, the window in HTML, and get CLAP, VST3, Audio Unit and LV2 plugins with hot reload.">
+<meta property="og:title" content="Get started · Klanghafen">
+<meta property="og:description" content="Klanghafen is an open source audio plugin framework: write the sound in C, C++, Rust, Zig and more, the window in HTML, and get CLAP, VST3, Audio Unit and LV2 plugins with hot reload.">
+<meta property="og:image" content="https://k1ln.github.io/Klanghafen/img/editor.webp">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' aria-hidden='true'><circle cx='16' cy='16' r='15' fill='%2310213b'/><path d='M13 9h6l1.6 14h-9.2z' fill='%23e9f0fc'/><rect x='13.5' y='6' width='5' height='4' rx='1' fill='%23ffb454'/><path d='M12 15h8' stroke='%23ff7d6b' stroke-width='2.4'/><path d='M3 24c3-3 6-3 9 0s6 3 9 0 6-3 8 0' fill='none' stroke='%234cc9f0' stroke-width='2.2' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="site/site.css">
+</head>
+<body>
+<header class="nav"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#10213b"/><path d="M13 9h6l1.6 14h-9.2z" fill="#e9f0fc"/><rect x="13.5" y="6" width="5" height="4" rx="1" fill="#ffb454"/><path d="M12 15h8" stroke="#ff7d6b" stroke-width="2.4"/><path d="M3 24c3-3 6-3 9 0s6 3 9 0 6-3 8 0" fill="none" stroke="#4cc9f0" stroke-width="2.2" stroke-linecap="round"/></svg>Klanghafen</a>
+<nav><a href="start.html" aria-current=page>Get started</a><a href="tutorials.html">Tutorials</a><a href="reference.html">Reference</a><a href="index.html#play">Play</a><a href="https://github.com/k1ln/Klanghafen">GitHub</a></nav>
+</div></header>
+<main>
+<div class="page-head"><div class="wrap">
+  <div class="eyebrow">Get started</div>
+  <h1>From nothing to a playing plugin</h1>
+  <p class="lead narrow">Four steps. The first build takes a few minutes; after that a change takes about a second.</p>
+</div></div>
+<div class="wrap doc">
+  <aside>
+    <a href="#need">What you need</a>
+    <a href="#get">Get it</a>
+    <a href="#first">Your first plugin</a>
+    <a href="#daw">In your DAW</a>
+    <a href="#build">Build for release</a>
+    <a href="#commands">All commands</a>
+  </aside>
+  <article>
+    <section id="need">
+      <h2><span class="num">1</span>What you need</h2>
+      <p><b>Python 3</b>, <b>CMake</b>, a <b>C++ compiler</b> and <b>Node.js</b>. The audio compilers are
+        downloaded for you, each pinned by version and checksum.</p>
+      <div class="scroll"><table>
+        <tr><th>System</th><th>Also</th></tr>
+        <tr><td>macOS</td><td>Xcode’s command line tools. The standalone app needs full Xcode.</td></tr>
+        <tr><td>Windows</td><td>7-Zip, for the setup script. Write <code>python hafen …</code> where these pages say <code>./hafen …</code>.</td></tr>
+        <tr><td>Linux</td><td><code>apt install faust libgtk-3-dev libgtkmm-3.0-dev libwebkit2gtk-4.1-dev</code></td></tr>
+        <tr><td>Rust plugins</td><td><code>rustup target add wasm32-unknown-unknown</code></td></tr>
+      </table></div>
+    </section>
+
+    <section id="get">
+      <h2><span class="num">2</span>Get it</h2>
+      <div class="code term"><div class="name"><span>terminal</span><button class="copy" type="button">Copy</button></div><pre><code data-copy="git clone https://github.com/k1ln/Klanghafen
+cd Klanghafen
+python3 tools/setup.py"><span class="prompt">$</span> git clone https://github.com/k1ln/Klanghafen
+<span class="prompt">$</span> cd Klanghafen
+<span class="prompt">$</span> python3 tools/setup.py   <span class="c">   # the compilers, into build/tools: about 4 GB</span></code></pre></div>
+    </section>
+
+    <section id="first">
+      <h2><span class="num">3</span>Your first plugin</h2>
+      <p><code>hafen new</code> copies a starter into <code>plugins/</code> with its own name and ids.
+        <code>hafen edit</code> builds it and opens the editor in your browser.</p>
+      <div class="code term"><div class="name"><span>terminal</span><button class="copy" type="button">Copy</button></div><pre><code data-copy="./hafen new my-synth --language zig --type synth
+./hafen edit my-synth"><span class="prompt">$</span> ./hafen new my-synth --language zig --type synth
+<span class="prompt">$</span> ./hafen edit my-synth    <span class="c">   # http://127.0.0.1:8321</span></code></pre></div>
+      <figure class="frame"><div class="bar"><i></i><i></i><i></i><span>the editor</span></div>
+        <img src="img/editor.webp" alt="The editor with code, plugin window, keys and scope"></figure>
+      <p>Press the keys, change a number in the code, save with <code>Ctrl/Cmd + S</code>: you hear it at once.
+        An effect gets test sounds instead of keys: saw, sine, sweep, noise, clicks, a file or your microphone.</p>
+      <div class="scroll"><table>
+        <tr><th><code>--type</code></th><th>What you get</th></tr>
+        <tr><td><code>gain</code></td><td>the smallest effect: one input, one parameter</td></tr>
+        <tr><td><code>sidechain</code></td><td>a compressor with a sidechain input</td></tr>
+        <tr><td><code>synth</code></td><td>an instrument with 8 voices, per note tuning and pitch bend</td></tr>
+        <tr><td><code>pluck</code></td><td>plucked strings and a reverb, made of library blocks</td></tr>
+        <tr><td><code>effects</code></td><td>drive, filter, echo and reverb in a row, made of library blocks</td></tr>
+      </table></div>
+      <p><code>--language</code> is one of <code>c</code>, <code>cpp</code>, <code>rust</code>, <code>zig</code>,
+        <code>assemblyscript</code>, <code>go</code>, <code>nim</code>, <code>d</code>, <code>faust</code>.</p>
+    </section>
+
+    <section id="daw">
+      <h2><span class="num">4</span>In your DAW</h2>
+      <p><code>hafen dev</code> builds a development plugin, links it into your CLAP folder and watches your files.
+        Add it to a track once. Every save after that swaps the code while the plugin keeps running.</p>
+      <div class="code term"><div class="name"><span>terminal</span><button class="copy" type="button">Copy</button></div><pre><code data-copy="./hafen dev my-synth"><span class="prompt">$</span> ./hafen dev my-synth     <span class="c">   # until Ctrl+C</span></code></pre></div>
+      <div class="diagram"><svg viewBox="0 0 1000 214" role="img" aria-label="Hot reload: save, build, swap, hear, and again."><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f6b99"/></marker><marker id="as" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4cc9f0"/></marker><marker id="al" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffb454"/></marker><marker id="at" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6ee7d8"/></marker></defs><rect class="box lamp" x="20" y="60" width="180" height="70" rx="10"/><text x="110.0" y="92.0" text-anchor="middle">you save</text><text class="sub" x="110.0" y="110.0" text-anchor="middle">in any editor</text><rect class="box sea" x="280" y="60" width="180" height="70" rx="10"/><text x="370.0" y="92.0" text-anchor="middle">wasm is built</text><text class="sub" x="370.0" y="110.0" text-anchor="middle">about a second</text><rect class="box teal" x="540" y="60" width="180" height="70" rx="10"/><text x="630.0" y="92.0" text-anchor="middle">code is swapped</text><text class="sub" x="630.0" y="110.0" text-anchor="middle">the plugin keeps running</text><rect class="box " x="800" y="60" width="180" height="70" rx="10"/><text x="890.0" y="92.0" text-anchor="middle">you hear it</text><text class="sub" x="890.0" y="110.0" text-anchor="middle">in the DAW and browser</text><path class="flow" d="M200 95 L 278 95" marker-end="url(#as)"/><path class="flow" d="M460 95 L 538 95" marker-end="url(#as)"/><path class="flow" d="M720 95 L 798 95" marker-end="url(#as)"/><path class="flow teal" d="M890 130 C 890 196, 110 196, 110 134" marker-end="url(#at)"/><text class="sub" x="500" y="200" text-anchor="middle">a build error? the previous version keeps playing</text></svg></div>
+      <div class="tip"><p>Each reload starts the sound code afresh, so a reverb’s tail is lost and you may hear a
+        click. Knob values stay. A change to <code>plugin.json</code> rebuilds the whole plugin: add it to the
+        track again. Never ship a development plugin.</p></div>
+    </section>
+
+    <section id="build">
+      <h2><span class="num">5</span>Build for release</h2>
+      <div class="code term"><div class="name"><span>terminal</span><button class="copy" type="button">Copy</button></div><pre><code data-copy="cmake -B build
+cmake --build build -j12
+ctest --test-dir build -j12 # audio tests, clap-validator, VST3 validator"><span class="prompt">$</span> cmake -B build
+<span class="prompt">$</span> cmake --build build -j12 <span class="c">   # plugins land in build/plugins</span>
+<span class="prompt">$</span> ctest --test-dir build -j12 # audio tests, clap-validator, VST3 validator</code></pre></div>
+      <p>You get CLAP, VST3, LV2, WebCLAP and (on macOS) Audio Unit, plus a standalone app where it can be built.
+        To build only some languages or plugins: <code>-DHAFEN_LANGUAGES="c;rust"</code>,
+        <code>-DHAFEN_PLUGINS=plugins/my-synth</code>. On macOS,
+        <code>./hafen sign my-synth</code> signs and notarizes a zip for others.</p>
+    </section>
+
+    <section id="commands">
+      <h2><span class="num">6</span>All commands</h2>
+      <div class="scroll"><table>
+        <tr><th>Command</th><th>What it does</th></tr>
+        <tr><td><code>hafen new NAME</code></td><td>a new plugin from a starter</td></tr>
+        <tr><td><code>hafen edit NAME</code></td><td>hot reload, and the editor in your browser</td></tr>
+        <tr><td><code>hafen dev NAME</code></td><td>hot reload in the DAW, and the preview page</td></tr>
+        <tr><td><code>hafen check NAME</code></td><td>builds and plays it: errors, silence, broken numbers. <code>--json</code>, <code>--wav out.wav</code></td></tr>
+        <tr><td><code>hafen vscode</code></td><td>installs the VS Code extension: the same page beside your code</td></tr>
+        <tr><td><code>hafen import FILE.vstai</code></td><td>brings a <a href="https://github.com/k1ln/VibePlugin">VibePlugin</a> plugin over</td></tr>
+        <tr><td><code>hafen sign NAME</code></td><td>macOS: a signed, notarized zip</td></tr>
+      </table></div>
+      <div class="pager"><span></span><a class="btn primary" href="tutorial-tremolo.html">Next: your first effect →</a></div>
+    </section>
+  </article>
+</div>
+
+</main>
+<footer><div class="wrap">
+<div>Klanghafen is open source under the <a href="https://github.com/k1ln/Klanghafen/blob/main/LICENSE.md">MIT license</a>.<br>
+<span class="muted">VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units is a trademark of
+Apple Inc. AAX and Pro Tools are trademarks of Avid Technology, Inc.</span></div>
+<div><a href="https://github.com/k1ln/Klanghafen">Source</a><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/guide.md">Guide</a><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/status.md">Status</a></div>
+</div></footer>
+<script src="site/site.js"></script>
+
+</body>
+</html>

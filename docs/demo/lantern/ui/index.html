@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="themes.css">
+<script src="hafen.js"></script>
+<script src="kit.js"></script>
+<style>
+  :root { --accent: #ffb454; --bg: #111522; --panel: #181d2e; --panel-2: #222940; --track: #0b0e18; }
+  h-name { color: #ffd9a0; }
+</style>
+<body>
+  <header><h-name></h-name><h-meter></h-meter><h-presets></h-presets></header>
+  <h-row>
+    <h-panel name="Filter">
+      <h-knob param="Cutoff"></h-knob>
+      <h-knob param="Resonance"></h-knob>
+      <h-knob param="Sweep"></h-knob>
+      <h-xy x="Cutoff" y="Resonance"></h-xy>
+    </h-panel>
+    <h-panel name="Envelope">
+      <h-adsr attack="Attack" decay="Decay" sustain="Sustain" release="Release"></h-adsr>
+    </h-panel>
+    <h-panel name="Out">
+      <h-knob param="Chorus"></h-knob>
+      <h-knob param="Level"></h-knob>
+    </h-panel>
+  </h-row>
+  <h-keyboard octaves="3" start="36"></h-keyboard>
+</body>

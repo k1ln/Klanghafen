@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutorials · Klanghafen</title>
+<meta name="description" content="Klanghafen is an open source audio plugin framework: write the sound in C, C++, Rust, Zig and more, the window in HTML, and get CLAP, VST3, Audio Unit and LV2 plugins with hot reload.">
+<meta property="og:title" content="Tutorials · Klanghafen">
+<meta property="og:description" content="Klanghafen is an open source audio plugin framework: write the sound in C, C++, Rust, Zig and more, the window in HTML, and get CLAP, VST3, Audio Unit and LV2 plugins with hot reload.">
+<meta property="og:image" content="https://k1ln.github.io/Klanghafen/img/editor.webp">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' aria-hidden='true'><circle cx='16' cy='16' r='15' fill='%2310213b'/><path d='M13 9h6l1.6 14h-9.2z' fill='%23e9f0fc'/><rect x='13.5' y='6' width='5' height='4' rx='1' fill='%23ffb454'/><path d='M12 15h8' stroke='%23ff7d6b' stroke-width='2.4'/><path d='M3 24c3-3 6-3 9 0s6 3 9 0 6-3 8 0' fill='none' stroke='%234cc9f0' stroke-width='2.2' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="site/site.css">
+</head>
+<body>
+<header class="nav"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#10213b"/><path d="M13 9h6l1.6 14h-9.2z" fill="#e9f0fc"/><rect x="13.5" y="6" width="5" height="4" rx="1" fill="#ffb454"/><path d="M12 15h8" stroke="#ff7d6b" stroke-width="2.4"/><path d="M3 24c3-3 6-3 9 0s6 3 9 0 6-3 8 0" fill="none" stroke="#4cc9f0" stroke-width="2.2" stroke-linecap="round"/></svg>Klanghafen</a>
+<nav><a href="start.html">Get started</a><a href="tutorials.html" aria-current=page>Tutorials</a><a href="reference.html">Reference</a><a href="index.html#play">Play</a><a href="https://github.com/k1ln/Klanghafen">GitHub</a></nav>
+</div></header>
+<main>
+<div class="page-head"><div class="wrap">
+  <div class="eyebrow">Tutorials</div>
+  <h1>Three plugins, built step by step</h1>
+  <p class="lead narrow">Each one is complete, plays in the page, and its code is the code that the site’s build compiles and checks.</p>
+</div></div>
+<section style="padding-top:48px">
+  <div class="wrap">
+    <div class="cards">
+      <a class="card" href="tutorial-tremolo.html">
+        <img src="img/window-tide.webp" alt="The Tide tremolo window: water that rises and falls, rate and depth knobs">
+        <div class="eyebrow">1 · C · effect</div>
+        <h3>Your first effect: a tremolo</h3>
+        <p>The contract between your code and the plugin, parameters, presets, hot reload, and a small window that moves with the sound.</p>
+      </a>
+      <a class="card" href="tutorial-synth.html">
+        <img src="img/window-lantern.webp" alt="The Lantern synth window: filter, envelope, chorus and a keyboard">
+        <div class="eyebrow">2 · C++ · instrument</div>
+        <h3>Build a synth</h3>
+        <p>Voices and notes, oscillators, a ladder filter and envelopes from the sound library, a chorus, and a window with keys.</p>
+      </a>
+      <a class="card" href="tutorial-reverb.html">
+        <img src="img/window-harbour.webp" alt="The Harbour reverb window: eight glowing buoys over water and four knobs">
+        <div class="eyebrow">3 · Rust · SIMD</div>
+        <h3>A reverb with its own window</h3>
+        <p>Delay lines that feed each other, computed four at a time, and a canvas that lights up with every echo.</p>
+      </a>
+    </div>
+    <p class="center muted" style="margin-top:34px">New here? <a href="start.html">Get Klanghafen running first</a>.</p>
+  </div>
+</section>
+
+</main>
+<footer><div class="wrap">
+<div>Klanghafen is open source under the <a href="https://github.com/k1ln/Klanghafen/blob/main/LICENSE.md">MIT license</a>.<br>
+<span class="muted">VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units is a trademark of
+Apple Inc. AAX and Pro Tools are trademarks of Avid Technology, Inc.</span></div>
+<div><a href="https://github.com/k1ln/Klanghafen">Source</a><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/guide.md">Guide</a><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/status.md">Status</a></div>
+</div></footer>
+<script src="site/site.js"></script>
+
+</body>
+</html>

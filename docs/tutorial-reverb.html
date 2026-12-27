@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A reverb with its own window · Klanghafen</title>
+<meta name="description" content="Klanghafen is an open source audio plugin framework: write the sound in C, C++, Rust, Zig and more, the window in HTML, and get CLAP, VST3, Audio Unit and LV2 plugins with hot reload.">
+<meta property="og:title" content="A reverb with its own window · Klanghafen">
+<meta property="og:description" content="Klanghafen is an open source audio plugin framework: write the sound in C, C++, Rust, Zig and more, the window in HTML, and get CLAP, VST3, Audio Unit and LV2 plugins with hot reload.">
+<meta property="og:image" content="https://k1ln.github.io/Klanghafen/img/editor.webp">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' aria-hidden='true'><circle cx='16' cy='16' r='15' fill='%2310213b'/><path d='M13 9h6l1.6 14h-9.2z' fill='%23e9f0fc'/><rect x='13.5' y='6' width='5' height='4' rx='1' fill='%23ffb454'/><path d='M12 15h8' stroke='%23ff7d6b' stroke-width='2.4'/><path d='M3 24c3-3 6-3 9 0s6 3 9 0 6-3 8 0' fill='none' stroke='%234cc9f0' stroke-width='2.2' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="site/site.css">
+</head>
+<body>
+<header class="nav"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#10213b"/><path d="M13 9h6l1.6 14h-9.2z" fill="#e9f0fc"/><rect x="13.5" y="6" width="5" height="4" rx="1" fill="#ffb454"/><path d="M12 15h8" stroke="#ff7d6b" stroke-width="2.4"/><path d="M3 24c3-3 6-3 9 0s6 3 9 0 6-3 8 0" fill="none" stroke="#4cc9f0" stroke-width="2.2" stroke-linecap="round"/></svg>Klanghafen</a>
+<nav><a href="start.html">Get started</a><a href="tutorials.html" aria-current=page>Tutorials</a><a href="reference.html">Reference</a><a href="index.html#play">Play</a><a href="https://github.com/k1ln/Klanghafen">GitHub</a></nav>
+</div></header>
+<main>
+<div class="page-head"><div class="wrap">
+  <div class="eyebrow">Tutorial 3 · Rust · SIMD</div>
+  <h1>A reverb with its own window</h1>
+  <p class="lead narrow">Delay lines that feed each other until a click becomes a room. Written so that SIMD computes four lines at once,
+    with a window that lights up with every echo.</p>
+</div></div>
+<div class="wrap doc">
+  <aside>
+    <a href="#result">The result</a>
+    <a href="#idea">How a reverb works</a>
+    <a href="#simd">Four at a time</a>
+    <a href="#new">Make the plugin</a>
+    <a href="#sound">The sound</a>
+    <a href="#window">The window</a>
+    <a href="#speed">What SIMD gains</a>
+  </aside>
+  <article>
+    <section id="result">
+      <p>Switch it on and listen to the plucked strings. Then pick <b>Open Sea</b>, or choose <b>Noise bursts</b> as input.</p>
+      <div class="demo" data-demo="harbour"></div>
+    </section>
+
+    <section id="idea">
+      <h2><span class="num">1</span>How a reverb works</h2>
+      <p>A room sends back thousands of echoes. A <i>feedback delay network</i> makes them from a few delay lines
+        of different lengths: what comes out of each line goes back into all of them, a little quieter each time.</p>
+      <div class="diagram"><svg viewBox="0 0 1000 414" role="img" aria-label="Reverb: pre-delay and allpass diffusers into eight delay lines of different lengths that feed back into each other."><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f6b99"/></marker><marker id="as" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4cc9f0"/></marker><marker id="al" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffb454"/></marker><marker id="at" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6ee7d8"/></marker></defs><rect class="box " x="10" y="140" width="110" height="56" rx="10"/><text x="65.0" y="173.0" text-anchor="middle">input</text><rect class="box " x="160" y="140" width="130" height="56" rx="10"/><text x="225.0" y="165.0" text-anchor="middle">pre-delay</text><text class="sub" x="225.0" y="183.0" text-anchor="middle">0 to 200 ms</text><rect class="box lamp" x="330" y="140" width="130" height="56" rx="10"/><text x="395.0" y="165.0" text-anchor="middle">2 allpasses</text><text class="sub" x="395.0" y="183.0" text-anchor="middle">smear the click</text><path class="flow" d="M120 168 L 158 168" marker-end="url(#as)"/><path class="flow" d="M290 168 L 328 168" marker-end="url(#as)"/><path class="flow" d="M460 168 L 508 168" marker-end="url(#as)"/><rect class="group" x="510" y="12" width="330" height="336" rx="14"/><rect class="box sea" x="540" y="28" width="110" height="24" rx="12"/><text class="sub" x="552" y="45" text-anchor="start">line 1: 30 ms</text><rect class="box sea" x="540" y="62" width="130" height="24" rx="12"/><text class="sub" x="552" y="79" text-anchor="start">line 2: 35 ms</text><rect class="box sea" x="540" y="96" width="146" height="24" rx="12"/><text class="sub" x="552" y="113" text-anchor="start">line 3: 39 ms</text><rect class="box sea" x="540" y="130" width="160" height="24" rx="12"/><text class="sub" x="552" y="147" text-anchor="start">line 4: 43 ms</text><rect class="box sea" x="540" y="164" width="176" height="24" rx="12"/><text class="sub" x="552" y="181" text-anchor="start">line 5: 47 ms</text><rect class="box sea" x="540" y="198" width="188" height="24" rx="12"/><text class="sub" x="552" y="215" text-anchor="start">line 6: 50 ms</text><rect class="box sea" x="540" y="232" width="206" height="24" rx="12"/><text class="sub" x="552" y="249" text-anchor="start">line 7: 55 ms</text><rect class="box sea" x="540" y="266" width="220" height="24" rx="12"/><text class="sub" x="552" y="283" text-anchor="start">line 8: 58 ms</text><rect class="box teal" x="870" y="140" width="120" height="56" rx="10"/><text x="930.0" y="165.0" text-anchor="middle">output</text><text class="sub" x="930.0" y="183.0" text-anchor="middle">left, right</text><path class="flow teal" d="M840 168 L 868 168" marker-end="url(#at)"/><path class="flow" d="M780 348 C 780 390, 560 390, 560 352" marker-end="url(#as)"/><text class="sub" x="670" y="402" text-anchor="middle">damp, turn down, mix every line into every line, and round again</text></svg></div>
+      <p>The lengths are prime numbers, so the echoes rarely fall on each other. A line’s gain is chosen so that it
+        has faded by 60&nbsp;dB after <b>Decay</b> seconds. A gentle lowpass in every line is <b>Damping</b>:
+        high notes die first, as they do in a real room. Two allpass filters at the front smear a click into a
+        small cloud, so the reverb does not start with separate echoes.</p>
+    </section>
+
+    <section id="simd">
+      <h2><span class="num">2</span>Four at a time</h2>
+      <p>Within one sample the eight lines do not depend on each other until they are mixed. So their damping and
+        gains can be computed side by side: WebAssembly SIMD does four 32 bit floats in one instruction.</p>
+      <div class="diagram"><svg viewBox="0 0 1000 290" role="img" aria-label="Instead of computing eight delay lines one after another, SIMD computes four at once, twice."><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f6b99"/></marker><marker id="as" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4cc9f0"/></marker><marker id="al" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffb454"/></marker><marker id="at" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6ee7d8"/></marker></defs><text class="sub" x="20" y="26" text-anchor="start">one after another: eight turns</text><rect class="box " x="20" y="40" width="90" height="40" rx="10"/><text x="65.0" y="65.0" text-anchor="middle">line 1</text><path class="wire" d="M110 60 L 118 60" marker-end="url(#a)"/><rect class="box " x="120" y="40" width="90" height="40" rx="10"/><text x="165.0" y="65.0" text-anchor="middle">line 2</text><path class="wire" d="M210 60 L 218 60" marker-end="url(#a)"/><rect class="box " x="220" y="40" width="90" height="40" rx="10"/><text x="265.0" y="65.0" text-anchor="middle">line 3</text><path class="wire" d="M310 60 L 318 60" marker-end="url(#a)"/><rect class="box " x="320" y="40" width="90" height="40" rx="10"/><text x="365.0" y="65.0" text-anchor="middle">line 4</text><path class="wire" d="M410 60 L 418 60" marker-end="url(#a)"/><rect class="box " x="420" y="40" width="90" height="40" rx="10"/><text x="465.0" y="65.0" text-anchor="middle">line 5</text><path class="wire" d="M510 60 L 518 60" marker-end="url(#a)"/><rect class="box " x="520" y="40" width="90" height="40" rx="10"/><text x="565.0" y="65.0" text-anchor="middle">line 6</text><path class="wire" d="M610 60 L 618 60" marker-end="url(#a)"/><rect class="box " x="620" y="40" width="90" height="40" rx="10"/><text x="665.0" y="65.0" text-anchor="middle">line 7</text><path class="wire" d="M710 60 L 718 60" marker-end="url(#a)"/><rect class="box " x="720" y="40" width="90" height="40" rx="10"/><text x="765.0" y="65.0" text-anchor="middle">line 8</text><text class="sub" x="20" y="124" text-anchor="start">four at a time: two turns</text><rect class="box sea" x="20" y="138" width="170" height="134" rx="12"/><rect x="32" y="150" width="146" height="22" rx="6" fill="#1d3a5c"/><text class="sub" x="105" y="166" text-anchor="middle">line 1</text><rect x="32" y="178" width="146" height="22" rx="6" fill="#1d3a5c"/><text class="sub" x="105" y="194" text-anchor="middle">line 2</text><rect x="32" y="206" width="146" height="22" rx="6" fill="#1d3a5c"/><text class="sub" x="105" y="222" text-anchor="middle">line 3</text><rect x="32" y="234" width="146" height="22" rx="6" fill="#1d3a5c"/><text class="sub" x="105" y="250" text-anchor="middle">line 4</text><rect class="box sea" x="210" y="138" width="170" height="134" rx="12"/><rect x="222" y="150" width="146" height="22" rx="6" fill="#1d3a5c"/><text class="sub" x="295" y="166" text-anchor="middle">line 5</text><rect x="222" y="178" width="146" height="22" rx="6" fill="#1d3a5c"/><text class="sub" x="295" y="194" text-anchor="middle">line 6</text><rect x="222" y="206" width="146" height="22" rx="6" fill="#1d3a5c"/><text class="sub" x="295" y="222" text-anchor="middle">line 7</text><rect x="222" y="234" width="146" height="22" rx="6" fill="#1d3a5c"/><text class="sub" x="295" y="250" text-anchor="middle">line 8</text><path class="wire" d="M190 205 L 208 205" marker-end="url(#a)"/><rect class="box teal" x="470" y="160" width="500" height="90" rx="10"/><text x="720.0" y="202.0" text-anchor="middle">one instruction does four sums</text><text class="sub" x="720.0" y="220.0" text-anchor="middle">WebAssembly SIMD: v128, four 32-bit floats</text><path class="flow teal" d="M382 205 L 468 205" marker-end="url(#at)"/></svg></div>
+      <p>In Rust you write a group of four as <code>[f32; 4]</code> and do the same thing to all four. The compiler
+        turns that into SIMD, and the code still compiles without it. <a href="https://github.com/k1ln/Klanghafen/blob/main/docs/simd.md">docs/simd.md</a>
+        has this core for C, C++, Zig, D, Nim and AssemblyScript too.</p>
+    </section>
+
+    <section id="new">
+      <h2><span class="num">3</span>Make the plugin</h2>
+      <div class="code term"><div class="name"><span>terminal</span><button class="copy" type="button">Copy</button></div><pre><code data-copy="./hafen new harbour --language rust --type gain
+./hafen edit harbour"><span class="prompt">$</span> ./hafen new harbour --language rust --type gain
+<span class="prompt">$</span> ./hafen edit harbour</code></pre></div>
+      <div class="code "><div class="name"><span>plugins/harbour/plugin.json</span><button class="copy" type="button">Copy</button></div><pre><code>{
+  <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Harbour&quot;</span>,
+  <span class="s">&quot;id&quot;</span>: <span class="s">&quot;com.example.harbour&quot;</span>,
+  <span class="s">&quot;file&quot;</span>: <span class="s">&quot;Harbour&quot;</span>,
+  <span class="s">&quot;au_code&quot;</span>: <span class="s">&quot;Harb&quot;</span>,
+  <span class="s">&quot;type&quot;</span>: <span class="s">&quot;effect&quot;</span>,
+  <span class="s">&quot;language&quot;</span>: <span class="s">&quot;rust&quot;</span>,
+  <span class="s">&quot;source&quot;</span>: <span class="s">&quot;src/lib.rs&quot;</span>,
+  <span class="s">&quot;inputs&quot;</span>: [{ <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Input&quot;</span>, <span class="s">&quot;channels&quot;</span>: <span class="n">2</span> }],
+  <span class="s">&quot;outputs&quot;</span>: [{ <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Output&quot;</span>, <span class="s">&quot;channels&quot;</span>: <span class="n">2</span> }],
+  <span class="s">&quot;window&quot;</span>: [<span class="n">520</span>, <span class="n">350</span>],
+  <span class="s">&quot;params&quot;</span>: [
+    { <span class="s">&quot;id&quot;</span>: <span class="n">0</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Decay&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">0.3</span>, <span class="s">&quot;max&quot;</span>: <span class="n">12</span>, <span class="s">&quot;default&quot;</span>: <span class="n">2.8</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;s&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">1</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Damping&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">0</span>, <span class="s">&quot;max&quot;</span>: <span class="n">100</span>, <span class="s">&quot;default&quot;</span>: <span class="n">35</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;%&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">2</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Predelay&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">0</span>, <span class="s">&quot;max&quot;</span>: <span class="n">200</span>, <span class="s">&quot;default&quot;</span>: <span class="n">20</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;ms&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">3</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Mix&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">0</span>, <span class="s">&quot;max&quot;</span>: <span class="n">100</span>, <span class="s">&quot;default&quot;</span>: <span class="n">35</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;%&quot;</span> }
+  ],
+  <span class="s">&quot;presets&quot;</span>: [
+    { <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Boathouse&quot;</span>, <span class="s">&quot;values&quot;</span>: { <span class="s">&quot;Decay&quot;</span>: <span class="n">0.9</span>, <span class="s">&quot;Damping&quot;</span>: <span class="n">55</span>, <span class="s">&quot;Predelay&quot;</span>: <span class="n">5</span>, <span class="s">&quot;Mix&quot;</span>: <span class="n">25</span> } },
+    { <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Open Sea&quot;</span>, <span class="s">&quot;values&quot;</span>: { <span class="s">&quot;Decay&quot;</span>: <span class="n">8</span>, <span class="s">&quot;Damping&quot;</span>: <span class="n">20</span>, <span class="s">&quot;Predelay&quot;</span>: <span class="n">60</span>, <span class="s">&quot;Mix&quot;</span>: <span class="n">50</span> } },
+    { <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Fog&quot;</span>, <span class="s">&quot;values&quot;</span>: { <span class="s">&quot;Decay&quot;</span>: <span class="n">5</span>, <span class="s">&quot;Damping&quot;</span>: <span class="n">80</span>, <span class="s">&quot;Mix&quot;</span>: <span class="n">60</span> } }
+  ]
+}</code></pre></div>
+    </section>
+
+    <section id="sound">
+      <h2><span class="num">4</span>The sound</h2>
+      <p>Replace <code>src/lib.rs</code>. Keep the <code>Cargo.toml</code> that <code>hafen new</code> made.</p>
+      <div class="code "><div class="name"><span>plugins/harbour/src/lib.rs</span><button class="copy" type="button">Copy</button></div><pre><code><span class="c">//! Harbour: a reverb. Four allpass filters smear the input, then eight delay lines feed each</span>
+<span class="c">//! other and are computed four at a time, so that the compiler can use SIMD (docs/simd.md).</span>
+<span class="c">//! The contract is in core/hafen_dsp.h, the parameters are in plugin.json.</span>
+
+<span class="k">const</span> MAX_FRAMES: <span class="k">usize</span> = <span class="n">1024</span>;
+<span class="k">const</span> TANK_SIZE: <span class="k">usize</span> = <span class="n">16384</span>; <span class="c">// power of two, longer than any line</span>
+<span class="k">const</span> TANK_LENGTH: [<span class="k">usize</span>; <span class="n">8</span>] = [<span class="n">1423</span>, <span class="n">1667</span>, <span class="n">1871</span>, <span class="n">2053</span>, <span class="n">2251</span>, <span class="n">2399</span>, <span class="n">2617</span>, <span class="n">2797</span>]; <span class="c">// at 48 kHz</span>
+<span class="k">const</span> PRE_SIZE: <span class="k">usize</span> = <span class="n">65536</span>;
+<span class="k">const</span> AP_SIZE: <span class="k">usize</span> = <span class="n">2048</span>;
+<span class="k">const</span> AP_LENGTH: [<span class="k">usize</span>; <span class="n">2</span>] = [<span class="n">142</span>, <span class="n">379</span>]; <span class="c">// the diffusers, at 48 kHz</span>
+
+<span class="k">type</span> Quad = [<span class="k">f32</span>; <span class="n">4</span>]; <span class="c">// four delay lines in one value</span>
+
+#[<span class="k">inline</span>(always)]
+<span class="k">fn</span> <span class="f">each</span>(f: <span class="k">impl</span> <span class="f">Fn</span>(<span class="k">usize</span>) -&gt; <span class="k">f32</span>) -&gt; Quad {
+    [<span class="f">f</span>(<span class="n">0</span>), <span class="f">f</span>(<span class="n">1</span>), <span class="f">f</span>(<span class="n">2</span>), <span class="f">f</span>(<span class="n">3</span>)]
+}
+
+<span class="k">struct</span> Reverb {
+    lines: [[<span class="k">f32</span>; <span class="n">8</span>]; TANK_SIZE], <span class="c">// one frame of all eight lines side by side</span>
+    low: [Quad; <span class="n">2</span>],               <span class="c">// damping filters</span>
+    gain: [Quad; <span class="n">2</span>],              <span class="c">// feedback per line, from the decay time</span>
+    peak: [Quad; <span class="n">2</span>],              <span class="c">// how loud each line is, for the window</span>
+    length: [<span class="k">usize</span>; <span class="n">8</span>],
+    at: <span class="k">usize</span>,
+    pre: [[<span class="k">f32</span>; PRE_SIZE]; <span class="n">2</span>],
+    allpass: [[[<span class="k">f32</span>; AP_SIZE]; <span class="n">2</span>]; <span class="n">2</span>], <span class="c">// [stage][channel]</span>
+    ap_length: [<span class="k">usize</span>; <span class="n">2</span>],
+    count: <span class="k">usize</span>, <span class="c">// for the pre-delay and the diffusers</span>
+    pre_length: <span class="k">usize</span>,
+    rate: <span class="k">f32</span>,
+    decay: <span class="k">f32</span>,
+    damp: <span class="k">f32</span>,
+    predelay_ms: <span class="k">f32</span>,
+    mix: <span class="k">f32</span>,
+}
+
+<span class="k">impl</span> Reverb {
+    <span class="c">/// Works out lengths and gains. Only when a setting changes, never for every sample.</span>
+    <span class="k">fn</span> <span class="f">update</span>(&amp;<span class="k">mut</span> <span class="k">self</span>) {
+        <span class="k">let</span> scale = <span class="k">self</span>.rate / <span class="n">48000.0</span>;
+        <span class="k">for</span> i <span class="k">in</span> <span class="n">0</span>..<span class="n">8</span> {
+            <span class="k">self</span>.length[i] = ((TANK_LENGTH[i] <span class="k">as</span> <span class="k">f32</span> * scale) <span class="k">as</span> <span class="k">usize</span>).<span class="f">min</span>(TANK_SIZE - <span class="n">1</span>);
+            <span class="c">// -60 dB after `decay` seconds.</span>
+            <span class="k">let</span> g = <span class="n">0</span>.001<span class="k">f32</span>.<span class="f">powf</span>(<span class="k">self</span>.length[i] <span class="k">as</span> <span class="k">f32</span> / (<span class="k">self</span>.decay * <span class="k">self</span>.rate));
+            <span class="k">self</span>.gain[i / <span class="n">4</span>][i % <span class="n">4</span>] = g;
+        }
+        <span class="k">for</span> i <span class="k">in</span> <span class="n">0</span>..<span class="n">2</span> {
+            <span class="k">self</span>.ap_length[i] = ((AP_LENGTH[i] <span class="k">as</span> <span class="k">f32</span> * scale) <span class="k">as</span> <span class="k">usize</span>).<span class="f">min</span>(AP_SIZE - <span class="n">1</span>);
+        }
+        <span class="k">self</span>.pre_length = ((<span class="k">self</span>.predelay_ms * <span class="n">0.001</span> * <span class="k">self</span>.rate) <span class="k">as</span> <span class="k">usize</span>).<span class="f">min</span>(PRE_SIZE - <span class="n">1</span>);
+    }
+
+    <span class="k">fn</span> <span class="f">clear</span>(&amp;<span class="k">mut</span> <span class="k">self</span>) {
+        <span class="k">self</span>.lines.<span class="f">iter_mut</span>().<span class="f">for_each</span>(|frame| *frame = [<span class="n">0.0</span>; <span class="n">8</span>]);
+        <span class="k">self</span>.low = [[<span class="n">0.0</span>; <span class="n">4</span>]; <span class="n">2</span>];
+        <span class="k">self</span>.peak = [[<span class="n">0.0</span>; <span class="n">4</span>]; <span class="n">2</span>];
+        <span class="k">self</span>.pre = [[<span class="n">0.0</span>; PRE_SIZE]; <span class="n">2</span>];
+        <span class="k">self</span>.allpass = [[[<span class="n">0.0</span>; AP_SIZE]; <span class="n">2</span>]; <span class="n">2</span>];
+    }
+
+    <span class="c">/// Pre-delay, then two allpasses that turn a click into a small cloud.</span>
+    #[<span class="k">inline</span>(always)]
+    <span class="k">fn</span> <span class="f">diffuse</span>(&amp;<span class="k">mut</span> <span class="k">self</span>, channel: <span class="k">usize</span>, x: <span class="k">f32</span>) -&gt; <span class="k">f32</span> {
+        <span class="k">self</span>.pre[channel][<span class="k">self</span>.count &amp; (PRE_SIZE - <span class="n">1</span>)] = x;
+        <span class="k">let</span> <span class="k">mut</span> y = <span class="k">self</span>.pre[channel][<span class="k">self</span>.count.<span class="f">wrapping_sub</span>(<span class="k">self</span>.pre_length) &amp; (PRE_SIZE - <span class="n">1</span>)];
+        <span class="k">for</span> stage <span class="k">in</span> <span class="n">0</span>..<span class="n">2</span> {
+            <span class="k">let</span> line = &amp;<span class="k">mut</span> <span class="k">self</span>.allpass[stage][channel];
+            <span class="k">let</span> late = line[<span class="k">self</span>.count.<span class="f">wrapping_sub</span>(<span class="k">self</span>.ap_length[stage]) &amp; (AP_SIZE - <span class="n">1</span>)];
+            <span class="k">let</span> v = y - <span class="n">0.6</span> * late;
+            line[<span class="k">self</span>.count &amp; (AP_SIZE - <span class="n">1</span>)] = v;
+            y = late + <span class="n">0.6</span> * v;
+        }
+        y
+    }
+
+    <span class="c">/// Four lines, each at its own delay.</span>
+    #[<span class="k">inline</span>(always)]
+    <span class="k">fn</span> <span class="f">read</span>(&amp;<span class="k">self</span>, first: <span class="k">usize</span>) -&gt; Quad {
+        <span class="f">each</span>(|i| <span class="k">self</span>.lines[(<span class="k">self</span>.at + TANK_SIZE - <span class="k">self</span>.length[first + i]) &amp; (TANK_SIZE - <span class="n">1</span>)][first + i])
+    }
+
+    <span class="c">/// One sample through the tank.</span>
+    #[<span class="k">inline</span>(always)]
+    <span class="k">fn</span> <span class="f">tank</span>(&amp;<span class="k">mut</span> <span class="k">self</span>, in_l: <span class="k">f32</span>, in_r: <span class="k">f32</span>) -&gt; (<span class="k">f32</span>, <span class="k">f32</span>) {
+        <span class="k">let</span> (a, b) = (<span class="k">self</span>.<span class="f">read</span>(<span class="n">0</span>), <span class="k">self</span>.<span class="f">read</span>(<span class="n">4</span>));
+        <span class="k">let</span> (low, damp) = (<span class="k">self</span>.low, <span class="k">self</span>.damp);
+        <span class="k">self</span>.low[<span class="n">0</span>] = <span class="f">each</span>(|i| a[i] + (low[<span class="n">0</span>][i] - a[i]) * damp);
+        <span class="k">self</span>.low[<span class="n">1</span>] = <span class="f">each</span>(|i| b[i] + (low[<span class="n">1</span>][i] - b[i]) * damp);
+        <span class="k">let</span> a = <span class="f">each</span>(|i| <span class="k">self</span>.low[<span class="n">0</span>][i] * <span class="k">self</span>.gain[<span class="n">0</span>][i]);
+        <span class="k">let</span> b = <span class="f">each</span>(|i| <span class="k">self</span>.low[<span class="n">1</span>][i] * <span class="k">self</span>.gain[<span class="n">1</span>][i]);
+        <span class="k">let</span> s = <span class="f">each</span>(|i| a[i] + b[i]);
+        <span class="k">let</span> share = <span class="n">0.25</span> * (s[<span class="n">0</span>] + s[<span class="n">1</span>] + s[<span class="n">2</span>] + s[<span class="n">3</span>]); <span class="c">// every line feeds every line, lossless</span>
+        <span class="k">let</span> write_a = <span class="f">each</span>(|i| a[i] + (in_l - share));
+        <span class="k">let</span> write_b = <span class="f">each</span>(|i| b[i] + (in_r - share));
+        <span class="k">let</span> frame = &amp;<span class="k">mut</span> <span class="k">self</span>.lines[<span class="k">self</span>.at];
+        frame[..<span class="n">4</span>].<span class="f">copy_from_slice</span>(&amp;write_a);
+        frame[<span class="n">4</span>..].<span class="f">copy_from_slice</span>(&amp;write_b);
+        <span class="k">self</span>.at = (<span class="k">self</span>.at + <span class="n">1</span>) &amp; (TANK_SIZE - <span class="n">1</span>);
+        <span class="k">let</span> peak = <span class="k">self</span>.peak;
+        <span class="k">self</span>.peak[<span class="n">0</span>] = <span class="f">each</span>(|i| peak[<span class="n">0</span>][i].<span class="f">max</span>(a[i].<span class="f">abs</span>()));
+        <span class="k">self</span>.peak[<span class="n">1</span>] = <span class="f">each</span>(|i| peak[<span class="n">1</span>][i].<span class="f">max</span>(b[i].<span class="f">abs</span>()));
+        (a[<span class="n">0</span>] - a[<span class="n">1</span>] + a[<span class="n">2</span>] - a[<span class="n">3</span>], b[<span class="n">0</span>] - b[<span class="n">1</span>] + b[<span class="n">2</span>] - b[<span class="n">3</span>])
+    }
+}
+
+<span class="k">static</span> <span class="k">mut</span> REVERB: Reverb = Reverb {
+    lines: [[<span class="n">0.0</span>; <span class="n">8</span>]; TANK_SIZE],
+    low: [[<span class="n">0.0</span>; <span class="n">4</span>]; <span class="n">2</span>],
+    gain: [[<span class="n">0.0</span>; <span class="n">4</span>]; <span class="n">2</span>],
+    peak: [[<span class="n">0.0</span>; <span class="n">4</span>]; <span class="n">2</span>],
+    length: [<span class="n">1</span>; <span class="n">8</span>],
+    at: <span class="n">0</span>,
+    pre: [[<span class="n">0.0</span>; PRE_SIZE]; <span class="n">2</span>],
+    allpass: [[[<span class="n">0.0</span>; AP_SIZE]; <span class="n">2</span>]; <span class="n">2</span>],
+    ap_length: [<span class="n">1</span>; <span class="n">2</span>],
+    count: <span class="n">0</span>,
+    pre_length: <span class="n">0</span>,
+    rate: <span class="n">48000.0</span>,
+    decay: <span class="n">2.8</span>,
+    damp: <span class="n">0.3</span>,
+    predelay_ms: <span class="n">20.0</span>,
+    mix: <span class="n">0.35</span>,
+};
+<span class="k">static</span> <span class="k">mut</span> INPUT: [[<span class="k">f32</span>; MAX_FRAMES]; <span class="n">2</span>] = [[<span class="n">0.0</span>; MAX_FRAMES]; <span class="n">2</span>];
+<span class="k">static</span> <span class="k">mut</span> OUTPUT: [[<span class="k">f32</span>; MAX_FRAMES]; <span class="n">2</span>] = [[<span class="n">0.0</span>; MAX_FRAMES]; <span class="n">2</span>];
+<span class="k">static</span> <span class="k">mut</span> DISPLAY: [<span class="k">f32</span>; <span class="n">16</span>] = [<span class="n">0.0</span>; <span class="n">16</span>];
+
+<span class="c">// The host never calls two functions of one instance at the same time.</span>
+<span class="k">fn</span> <span class="f">reverb</span>() -&gt; &amp;&#x27;<span class="k">static</span> <span class="k">mut</span> Reverb {
+    <span class="k">unsafe</span> { &amp;<span class="k">mut</span> *core::ptr::addr_of_mut!(REVERB) }
+}
+
+#[no_mangle]
+<span class="k">pub</span> <span class="k">extern</span> <span class="s">&quot;C&quot;</span> <span class="k">fn</span> <span class="f">hafen_prepare</span>(sample_rate: <span class="k">f32</span>) {
+    <span class="k">let</span> r = <span class="f">reverb</span>();
+    r.rate = sample_rate;
+    r.<span class="f">clear</span>();
+    r.<span class="f">update</span>();
+}
+
+#[no_mangle]
+<span class="k">pub</span> <span class="k">extern</span> <span class="s">&quot;C&quot;</span> <span class="k">fn</span> <span class="f">hafen_reset</span>() {
+    <span class="f">reverb</span>().<span class="f">clear</span>();
+}
+
+#[no_mangle]
+<span class="k">pub</span> <span class="k">extern</span> <span class="s">&quot;C&quot;</span> <span class="k">fn</span> <span class="f">hafen_input</span>(_bus: <span class="k">i32</span>, channel: <span class="k">i32</span>) -&gt; *<span class="k">mut</span> <span class="k">f32</span> {
+    <span class="k">unsafe</span> { core::ptr::addr_of_mut!(INPUT[channel <span class="k">as</span> <span class="k">usize</span>]) <span class="k">as</span> *<span class="k">mut</span> <span class="k">f32</span> }
+}
+
+#[no_mangle]
+<span class="k">pub</span> <span class="k">extern</span> <span class="s">&quot;C&quot;</span> <span class="k">fn</span> <span class="f">hafen_output</span>(_bus: <span class="k">i32</span>, channel: <span class="k">i32</span>) -&gt; *<span class="k">mut</span> <span class="k">f32</span> {
+    <span class="k">unsafe</span> { core::ptr::addr_of_mut!(OUTPUT[channel <span class="k">as</span> <span class="k">usize</span>]) <span class="k">as</span> *<span class="k">mut</span> <span class="k">f32</span> }
+}
+
+#[no_mangle]
+<span class="k">pub</span> <span class="k">extern</span> <span class="s">&quot;C&quot;</span> <span class="k">fn</span> <span class="f">hafen_display</span>() -&gt; *<span class="k">mut</span> <span class="k">f32</span> {
+    <span class="k">unsafe</span> { core::ptr::addr_of_mut!(DISPLAY) <span class="k">as</span> *<span class="k">mut</span> <span class="k">f32</span> }
+}
+
+#[no_mangle]
+<span class="k">pub</span> <span class="k">extern</span> <span class="s">&quot;C&quot;</span> <span class="k">fn</span> <span class="f">hafen_set_param</span>(id: <span class="k">i32</span>, value: <span class="k">f32</span>) {
+    <span class="k">let</span> r = <span class="f">reverb</span>();
+    <span class="k">match</span> id {
+        <span class="n">0</span> =&gt; r.decay = value,
+        <span class="n">1</span> =&gt; r.damp = value * <span class="n">0.009</span>,
+        <span class="n">2</span> =&gt; r.predelay_ms = value,
+        <span class="n">3</span> =&gt; r.mix = value / <span class="n">100.0</span>,
+        _ =&gt; {}
+    }
+    r.<span class="f">update</span>();
+}
+
+#[no_mangle]
+<span class="k">pub</span> <span class="k">extern</span> <span class="s">&quot;C&quot;</span> <span class="k">fn</span> <span class="f">hafen_tail</span>() -&gt; <span class="k">i32</span> {
+    <span class="k">let</span> r = <span class="f">reverb</span>();
+    ((r.decay + r.predelay_ms * <span class="n">0.001</span>) * r.rate) <span class="k">as</span> <span class="k">i32</span>
+}
+
+#[no_mangle]
+<span class="k">pub</span> <span class="k">extern</span> <span class="s">&quot;C&quot;</span> <span class="k">fn</span> <span class="f">hafen_process</span>(frames: <span class="k">i32</span>) {
+    <span class="k">let</span> r = <span class="f">reverb</span>();
+    r.peak = [[<span class="n">0.0</span>; <span class="n">4</span>]; <span class="n">2</span>];
+    <span class="k">for</span> f <span class="k">in</span> <span class="n">0</span>..frames <span class="k">as</span> <span class="k">usize</span> {
+        <span class="k">let</span> (dry_l, dry_r) = <span class="k">unsafe</span> { (INPUT[<span class="n">0</span>][f], INPUT[<span class="n">1</span>][f]) };
+        <span class="k">let</span> (l, right) = (r.<span class="f">diffuse</span>(<span class="n">0</span>, dry_l), r.<span class="f">diffuse</span>(<span class="n">1</span>, dry_r));
+        r.count = r.count.<span class="f">wrapping_add</span>(<span class="n">1</span>);
+        <span class="k">let</span> (wet_l, wet_r) = r.<span class="f">tank</span>(l, right);
+        <span class="k">unsafe</span> {
+            OUTPUT[<span class="n">0</span>][f] = dry_l + (<span class="n">0.5</span> * wet_l - dry_l) * r.mix;
+            OUTPUT[<span class="n">1</span>][f] = dry_r + (<span class="n">0.5</span> * wet_r - dry_r) * r.mix;
+        }
+    }
+    <span class="c">// The eight lines, for the lights in the window.</span>
+    <span class="k">for</span> i <span class="k">in</span> <span class="n">0</span>..<span class="n">8</span> {
+        <span class="k">unsafe</span> { DISPLAY[i] = r.peak[i / <span class="n">4</span>][i % <span class="n">4</span>] };
+    }
+}</code></pre></div>
+      <div class="tip"><p>Gains and lengths are worked out in <code>update</code>, only when a setting changes.
+        A <code>powf</code> per line and per sample would cost more than the reverb itself.</p></div>
+    </section>
+
+    <section id="window">
+      <h2><span class="num">5</span>The window</h2>
+      <p>The audio code writes how loud each line is into its eight <code>hafen_display</code> slots. The page gets
+        them about thirty times a second with <code>hafen.onDisplay</code>, and draws one buoy for each on a
+        <code>&lt;canvas&gt;</code>. It is an ordinary web page.</p>
+      <div class="code "><div class="name"><span>plugins/harbour/ui/index.html</span><button class="copy" type="button">Copy</button></div><pre><code>&lt;!DOCTYPE html&gt;
+&lt;meta charset=<span class="s">&quot;utf-8&quot;</span>&gt;
+&lt;link rel=<span class="s">&quot;stylesheet&quot;</span> href=<span class="s">&quot;kit.css&quot;</span>&gt;
+&lt;link rel=<span class="s">&quot;stylesheet&quot;</span> href=<span class="s">&quot;themes.css&quot;</span>&gt;
+&lt;script src=<span class="s">&quot;hafen.js&quot;</span>&gt;&lt;/script&gt;
+&lt;script src=<span class="s">&quot;kit.js&quot;</span>&gt;&lt;/script&gt;
+&lt;style&gt;
+  :root { --accent: #6ee7d8; --bg: #0b1622; --panel: #122233; --panel-2: #1b3048; --track: #07101a; }
+  canvas { width: 100%; height: 150px; border-radius: 8px; background: var(--track); display: block; }
+&lt;/style&gt;
+&lt;body&gt;
+  &lt;header&gt;&lt;h-name&gt;&lt;/h-name&gt;&lt;h-meter&gt;&lt;/h-meter&gt;&lt;h-presets&gt;&lt;/h-presets&gt;&lt;/header&gt;
+
+  <span class="c">&lt;!-- One buoy per delay line of the reverb, as bright as its echoes are loud. --&gt;</span>
+  &lt;canvas id=<span class="s">&quot;sea&quot;</span> width=<span class="s">&quot;1000&quot;</span> height=<span class="s">&quot;300&quot;</span>&gt;&lt;/canvas&gt;
+
+  &lt;h-panel name=<span class="s">&quot;Reverb&quot;</span>&gt;
+    &lt;h-knob param=<span class="s">&quot;Decay&quot;</span> log&gt;&lt;/h-knob&gt;
+    &lt;h-knob param=<span class="s">&quot;Damping&quot;</span>&gt;&lt;/h-knob&gt;
+    &lt;h-knob param=<span class="s">&quot;Predelay&quot;</span> label=<span class="s">&quot;Pre-delay&quot;</span>&gt;&lt;/h-knob&gt;
+    &lt;h-knob param=<span class="s">&quot;Mix&quot;</span>&gt;&lt;/h-knob&gt;
+  &lt;/h-panel&gt;
+
+  &lt;script&gt;
+    const canvas = document.getElementById(&#x27;sea&#x27;), g = canvas.getContext(<span class="s">&#x27;2d&#x27;</span>);
+    const glow = new Array(8).fill(0);
+    let lines = new Array(8).fill(0), time = 0;
+    hafen.onDisplay(values =&gt; { lines = values.slice(0, 8); });
+
+    function draw() {
+      time += 0.02;
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i &lt; 8; i++) {
+        // Loud lines light up at once and fade slowly.
+        glow[i] = Math.max(Math.min(Math.sqrt(lines[i]) * 2.2, 1), glow[i] * 0.93);
+        const x = 70 + i * 123, y = 165 + Math.sin(time * 2 + i) * 14;
+        const light = g.createRadialGradient(x, y, 0, x, y, 40 + glow[i] * 90);
+        light.addColorStop(0, `rgba(110, 231, 216, ${0.15 + glow[i] * 0.75})`);
+        light.addColorStop(1, &#x27;rgba(110, 231, 216, 0)&#x27;);
+        g.fillStyle = light;
+        g.fillRect(x - 140, y - 140, 280, 280);
+        g.fillStyle = `rgba(230, 255, 250, ${0.35 + glow[i] * 0.65})`;
+        g.beginPath();
+        g.arc(x, y, 9 + glow[i] * 8, 0, 7);
+        g.fill();
+      }
+      g.strokeStyle = &#x27;rgba(110, 231, 216, .25)&#x27;;
+      g.lineWidth = 3;
+      g.beginPath();
+      for (let x = 0; x &lt;= canvas.width; x += 10)
+        g.lineTo(x, 225 + Math.sin(x * 0.02 + time * 2) * 7);
+      g.stroke();
+      requestAnimationFrame(draw);
+    }
+    draw();
+  &lt;/script&gt;
+&lt;/body&gt;</code></pre></div>
+    </section>
+
+    <section id="speed">
+      <h2><span class="num">6</span>What SIMD gains</h2>
+      <p>Measured with a sixteen line version of this network:</p>
+      <div class="chart"><h3>Time to compute one stereo sample of a 16 line reverb</h3><div class="muted">Nanoseconds, lower is better. Wasmtime, as in the plugin, on an Apple Silicon Mac.</div><div class="bars"><div>One line after another, no SIMD</div><div class="track" title="One line after another, no SIMD: 39.3 ns per stereo frame"><div class="bar" style="--w:82.0%"></div><span class="val">39 ns</span></div><div>The same, SIMD switched on</div><div class="track" title="The same, SIMD switched on: 31.7 ns per stereo frame"><div class="bar" style="--w:66.1%"></div><span class="val">32 ns</span></div><div>Written four lines at a time</div><div class="track" title="Written four lines at a time: 8.6 ns per stereo frame"><div class="bar hi" style="--w:17.9%"></div><span class="val">8.6 ns</span></div></div><details><summary>As a table</summary><table><tr><th>Version</th><th>ns per frame</th></tr><tr><td>One line after another, no SIMD</td><td>39.3</td></tr><tr><td>The same, SIMD switched on</td><td>31.7</td></tr><tr><td>Written four lines at a time</td><td>8.6</td></tr></table></details></div>
+      <p>Part of the last step comes from the tidier way the code is written, with one frame of all lines side by
+        side in memory. The compiler flag alone does little, because it cannot turn a loop over single lines into
+        groups of four by itself.</p>
+      <div class="pager"><a class="btn" href="tutorial-synth.html">← A synth</a><a class="btn primary" href="reference.html">Reference →</a></div>
+    </section>
+  </article>
+</div>
+
+</main>
+<footer><div class="wrap">
+<div>Klanghafen is open source under the <a href="https://github.com/k1ln/Klanghafen/blob/main/LICENSE.md">MIT license</a>.<br>
+<span class="muted">VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units is a trademark of
+Apple Inc. AAX and Pro Tools are trademarks of Avid Technology, Inc.</span></div>
+<div><a href="https://github.com/k1ln/Klanghafen">Source</a><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/guide.md">Guide</a><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/status.md">Status</a></div>
+</div></footer>
+<script src="site/site.js"></script>
+<script src="site/player.js" defer></script>
+</body>
+</html>

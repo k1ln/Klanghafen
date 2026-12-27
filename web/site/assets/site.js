@@ -1,7 +1,8 @@
 // Copy buttons, language tabs and the marked entry of a tutorial's contents.
 for (const button of document.querySelectorAll('.copy'))
     button.onclick = async () => {
-        await navigator.clipboard.writeText(button.closest('.code').querySelector('code').textContent);
+        const code = button.closest('.code').querySelector('code'); // a terminal copies its commands alone
+        await navigator.clipboard.writeText(code.dataset.copy ?? code.textContent);
         button.textContent = 'Copied';
         setTimeout(() => { button.textContent = 'Copy'; }, 1400);
     };

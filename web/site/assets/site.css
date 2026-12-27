@@ -110,6 +110,7 @@ a.card img { display: block; width: calc(100% + 52px); max-width: none; height: 
 .tabs button[aria-selected="true"] { background: var(--sea); border-color: var(--sea); color: #04141d; font-weight: 650; }
 .panel[hidden] { display: none; }
 .term .code pre, .code.term pre { color: var(--ink-2); }
+.center .code { text-align: left; }
 .term .prompt { color: var(--teal); }
 
 /* ---- diagrams -------------------------------------------------------------------------------- */
@@ -169,12 +170,13 @@ details { margin-top: 10px; font-size: 14px; } summary { cursor: pointer; color:
 .tip { border-left: 3px solid var(--lamp); background: rgba(255, 180, 84, .08); border-radius: 0 10px 10px 0; padding: 13px 18px; margin: 18px 0; font-size: 15px; }
 .tip p:last-child { margin: 0; }
 .pager { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 28px; }
-@media (max-width: 900px) { .doc { grid-template-columns: 1fr; gap: 20px; } .doc aside { position: static; } }
+@media (max-width: 900px) { .doc { grid-template-columns: minmax(0, 1fr); gap: 20px; } .doc aside { position: static; } }
 
 /* ---- the end of the page --------------------------------------------------------------------- */
 footer { border-top: 1px solid var(--line); padding: 46px 0 60px; font-size: 14px; color: var(--muted); background: var(--bg-2); }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 26px; justify-content: space-between; }
-footer a { color: var(--ink-2); margin-right: 16px; }
+footer a { color: var(--ink-2); }
+footer .wrap > div + div a { margin-right: 16px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

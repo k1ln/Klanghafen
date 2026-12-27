@@ -7,7 +7,7 @@
   "language": "cpp",
   "source": "synth.cpp",
   "outputs": [{ "name": "Output", "channels": 2 }],
-  "window": [620, 420],
+  "window": [640, 500],
   "params": [
     { "id": 0, "name": "Cutoff", "min": 60, "max": 12000, "default": 900, "unit": "Hz" },
     { "id": 1, "name": "Resonance", "min": 0, "max": 100, "default": 35, "unit": "%" },

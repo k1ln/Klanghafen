@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a synth · Klanghafen</title>
+<meta name="description" content="Klanghafen is an open source audio plugin framework: write the sound in C, C++, Rust, Zig and more, the window in HTML, and get CLAP, VST3, Audio Unit and LV2 plugins with hot reload.">
+<meta property="og:title" content="Build a synth · Klanghafen">
+<meta property="og:description" content="Klanghafen is an open source audio plugin framework: write the sound in C, C++, Rust, Zig and more, the window in HTML, and get CLAP, VST3, Audio Unit and LV2 plugins with hot reload.">
+<meta property="og:image" content="https://k1ln.github.io/Klanghafen/img/editor.webp">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' aria-hidden='true'><circle cx='16' cy='16' r='15' fill='%2310213b'/><path d='M13 9h6l1.6 14h-9.2z' fill='%23e9f0fc'/><rect x='13.5' y='6' width='5' height='4' rx='1' fill='%23ffb454'/><path d='M12 15h8' stroke='%23ff7d6b' stroke-width='2.4'/><path d='M3 24c3-3 6-3 9 0s6 3 9 0 6-3 8 0' fill='none' stroke='%234cc9f0' stroke-width='2.2' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="site/site.css">
+</head>
+<body>
+<header class="nav"><div class="wrap">
+<a class="brand" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#10213b"/><path d="M13 9h6l1.6 14h-9.2z" fill="#e9f0fc"/><rect x="13.5" y="6" width="5" height="4" rx="1" fill="#ffb454"/><path d="M12 15h8" stroke="#ff7d6b" stroke-width="2.4"/><path d="M3 24c3-3 6-3 9 0s6 3 9 0 6-3 8 0" fill="none" stroke="#4cc9f0" stroke-width="2.2" stroke-linecap="round"/></svg>Klanghafen</a>
+<nav><a href="start.html">Get started</a><a href="tutorials.html" aria-current=page>Tutorials</a><a href="reference.html">Reference</a><a href="index.html#play">Play</a><a href="https://github.com/k1ln/Klanghafen">GitHub</a></nav>
+</div></header>
+<main>
+<div class="page-head"><div class="wrap">
+  <div class="eyebrow">Tutorial 2 · C++ · instrument</div>
+  <h1>Build a synth</h1>
+  <p class="lead narrow">Eight voices with a saw, a sub octave, a ladder filter and an envelope each, into a stereo chorus.
+    All of it from the blocks of the sound library.</p>
+</div></div>
+<div class="wrap doc">
+  <aside>
+    <a href="#result">The result</a>
+    <a href="#chain">The signal chain</a>
+    <a href="#new">Make the plugin</a>
+    <a href="#sound">The sound</a>
+    <a href="#notes">Notes and voices</a>
+    <a href="#envelope">Envelope and filter</a>
+    <a href="#window">The window</a>
+    <a href="#more">Make it yours</a>
+  </aside>
+  <article>
+    <section id="result">
+      <p>Play it with the keys below the knobs, or your computer keys <b>A</b> to <b>K</b>. Try the presets.</p>
+      <div class="demo" data-demo="lantern"></div>
+    </section>
+
+    <section id="chain">
+      <h2><span class="num">1</span>The signal chain</h2>
+      <div class="diagram"><svg viewBox="0 0 1000 260" role="img" aria-label="Synth signal chain: saw and square into a ladder filter and envelope, eight voices summed into a stereo chorus."><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f6b99"/></marker><marker id="as" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4cc9f0"/></marker><marker id="al" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffb454"/></marker><marker id="at" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6ee7d8"/></marker></defs><rect class="group" x="10" y="14" width="660" height="232" rx="14"/><text class="sub" x="30" y="40" text-anchor="start">one voice, eight of them</text><rect class="box " x="30" y="62" width="130" height="56" rx="10"/><text x="95.0" y="87.0" text-anchor="middle">saw</text><text class="sub" x="95.0" y="105.0" text-anchor="middle">the note</text><rect class="box " x="30" y="140" width="130" height="56" rx="10"/><text x="95.0" y="165.0" text-anchor="middle">square</text><text class="sub" x="95.0" y="183.0" text-anchor="middle">an octave below</text><rect class="box " x="220" y="100" width="80" height="58" rx="10"/><text x="260.0" y="126.0" text-anchor="middle">mix</text><text class="sub" x="260.0" y="144.0" text-anchor="middle">60 / 40</text><rect class="box sea" x="350" y="100" width="130" height="58" rx="10"/><text x="415.0" y="126.0" text-anchor="middle">ladder filter</text><text class="sub" x="415.0" y="144.0" text-anchor="middle">24 dB</text><rect class="box " x="530" y="100" width="110" height="58" rx="10"/><text x="585.0" y="134.0" text-anchor="middle">× loudness</text><rect class="box lamp" x="350" y="188" width="290" height="44" rx="10"/><text x="495.0" y="215.0" text-anchor="middle">envelope: moves cutoff and loudness</text><path class="flow" d="M160 90 C 195 90, 190 118, 218 118" marker-end="url(#as)"/><path class="flow" d="M160 168 C 195 168, 190 140, 218 140" marker-end="url(#as)"/><path class="flow" d="M300 129 L 348 129" marker-end="url(#as)"/><path class="flow" d="M480 129 L 528 129" marker-end="url(#as)"/><path class="flow lamp" d="M415 188 L 415 162" marker-end="url(#al)"/><path class="flow lamp" d="M585 188 L 585 162" marker-end="url(#al)"/><rect class="box " x="720" y="100" width="110" height="58" rx="10"/><text x="775.0" y="126.0" text-anchor="middle">sum of</text><text class="sub" x="775.0" y="144.0" text-anchor="middle">all voices</text><rect class="box teal" x="870" y="100" width="110" height="58" rx="10"/><text x="925.0" y="126.0" text-anchor="middle">chorus</text><text class="sub" x="925.0" y="144.0" text-anchor="middle">stereo</text><path class="flow" d="M640 129 L 718 129" marker-end="url(#as)"/><path class="flow" d="M830 129 L 868 129" marker-end="url(#as)"/></svg></div>
+    </section>
+
+    <section id="new">
+      <h2><span class="num">2</span>Make the plugin</h2>
+      <div class="code term"><div class="name"><span>terminal</span><button class="copy" type="button">Copy</button></div><pre><code data-copy="./hafen new lantern --language cpp --type synth
+./hafen edit lantern"><span class="prompt">$</span> ./hafen new lantern --language cpp --type synth
+<span class="prompt">$</span> ./hafen edit lantern</code></pre></div>
+      <p>Replace <code>plugin.json</code>. <code>"type": "instrument"</code> gives it MIDI in and no audio input,
+        and <code>window</code> sets the size of its window.</p>
+      <div class="code "><div class="name"><span>plugins/lantern/plugin.json</span><button class="copy" type="button">Copy</button></div><pre><code>{
+  <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Lantern&quot;</span>,
+  <span class="s">&quot;id&quot;</span>: <span class="s">&quot;com.example.lantern&quot;</span>,
+  <span class="s">&quot;file&quot;</span>: <span class="s">&quot;Lantern&quot;</span>,
+  <span class="s">&quot;au_code&quot;</span>: <span class="s">&quot;Lant&quot;</span>,
+  <span class="s">&quot;type&quot;</span>: <span class="s">&quot;instrument&quot;</span>,
+  <span class="s">&quot;language&quot;</span>: <span class="s">&quot;cpp&quot;</span>,
+  <span class="s">&quot;source&quot;</span>: <span class="s">&quot;synth.cpp&quot;</span>,
+  <span class="s">&quot;outputs&quot;</span>: [{ <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Output&quot;</span>, <span class="s">&quot;channels&quot;</span>: <span class="n">2</span> }],
+  <span class="s">&quot;window&quot;</span>: [<span class="n">640</span>, <span class="n">500</span>],
+  <span class="s">&quot;params&quot;</span>: [
+    { <span class="s">&quot;id&quot;</span>: <span class="n">0</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Cutoff&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">60</span>, <span class="s">&quot;max&quot;</span>: <span class="n">12000</span>, <span class="s">&quot;default&quot;</span>: <span class="n">900</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;Hz&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">1</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Resonance&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">0</span>, <span class="s">&quot;max&quot;</span>: <span class="n">100</span>, <span class="s">&quot;default&quot;</span>: <span class="n">35</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;%&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">2</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Sweep&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">0</span>, <span class="s">&quot;max&quot;</span>: <span class="n">100</span>, <span class="s">&quot;default&quot;</span>: <span class="n">55</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;%&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">3</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Attack&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">1</span>, <span class="s">&quot;max&quot;</span>: <span class="n">2000</span>, <span class="s">&quot;default&quot;</span>: <span class="n">8</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;ms&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">4</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Decay&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">5</span>, <span class="s">&quot;max&quot;</span>: <span class="n">4000</span>, <span class="s">&quot;default&quot;</span>: <span class="n">500</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;ms&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">5</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Sustain&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">0</span>, <span class="s">&quot;max&quot;</span>: <span class="n">100</span>, <span class="s">&quot;default&quot;</span>: <span class="n">60</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;%&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">6</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Release&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">5</span>, <span class="s">&quot;max&quot;</span>: <span class="n">4000</span>, <span class="s">&quot;default&quot;</span>: <span class="n">500</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;ms&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">7</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Chorus&quot;</span>, <span class="s">&quot;min&quot;</span>: <span class="n">0</span>, <span class="s">&quot;max&quot;</span>: <span class="n">100</span>, <span class="s">&quot;default&quot;</span>: <span class="n">45</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;%&quot;</span> },
+    { <span class="s">&quot;id&quot;</span>: <span class="n">8</span>, <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Level&quot;</span>, <span class="s">&quot;min&quot;</span>: -<span class="n">36</span>, <span class="s">&quot;max&quot;</span>: <span class="n">6</span>, <span class="s">&quot;default&quot;</span>: -<span class="n">12</span>, <span class="s">&quot;unit&quot;</span>: <span class="s">&quot;dB&quot;</span> }
+  ],
+  <span class="s">&quot;presets&quot;</span>: [
+    { <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Harbour Pad&quot;</span>, <span class="s">&quot;values&quot;</span>: { <span class="s">&quot;Cutoff&quot;</span>: <span class="n">700</span>, <span class="s">&quot;Attack&quot;</span>: <span class="n">600</span>, <span class="s">&quot;Decay&quot;</span>: <span class="n">2000</span>, <span class="s">&quot;Sustain&quot;</span>: <span class="n">80</span>, <span class="s">&quot;Release&quot;</span>: <span class="n">1800</span>, <span class="s">&quot;Chorus&quot;</span>: <span class="n">80</span> } },
+    { <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Pluck&quot;</span>, <span class="s">&quot;values&quot;</span>: { <span class="s">&quot;Cutoff&quot;</span>: <span class="n">300</span>, <span class="s">&quot;Sweep&quot;</span>: <span class="n">80</span>, <span class="s">&quot;Attack&quot;</span>: <span class="n">1</span>, <span class="s">&quot;Decay&quot;</span>: <span class="n">220</span>, <span class="s">&quot;Sustain&quot;</span>: <span class="n">0</span>, <span class="s">&quot;Release&quot;</span>: <span class="n">220</span> } },
+    { <span class="s">&quot;name&quot;</span>: <span class="s">&quot;Acid&quot;</span>, <span class="s">&quot;values&quot;</span>: { <span class="s">&quot;Cutoff&quot;</span>: <span class="n">400</span>, <span class="s">&quot;Resonance&quot;</span>: <span class="n">85</span>, <span class="s">&quot;Sweep&quot;</span>: <span class="n">70</span>, <span class="s">&quot;Decay&quot;</span>: <span class="n">180</span>, <span class="s">&quot;Sustain&quot;</span>: <span class="n">20</span>, <span class="s">&quot;Release&quot;</span>: <span class="n">60</span>, <span class="s">&quot;Chorus&quot;</span>: <span class="n">0</span> } }
+  ]
+}</code></pre></div>
+    </section>
+
+    <section id="sound">
+      <h2><span class="num">3</span>The sound</h2>
+      <p>Replace <code>synth.cpp</code>. <code>hafen_lib.hpp</code> has the blocks in <code>namespace hf</code>:
+        each one is <code>init</code>ed in <code>hafen_prepare</code>, cleared in <code>hafen_reset</code>, and
+        asked for one sample at a time.</p>
+      <div class="code "><div class="name"><span>plugins/lantern/synth.cpp</span><button class="copy" type="button">Copy</button></div><pre><code><span class="c">// Lantern: a warm synth from the blocks of the sound library (lib/cpp). Per voice a saw and a</span>
+<span class="c">// square an octave below, a ladder filter and an envelope; one chorus for all of them.</span>
+<span class="c">// The contract is in core/hafen_dsp.h, the parameters are in plugin.json.</span>
+#include &lt;array&gt;
+
+#include <span class="s">&quot;hafen_dsp.h&quot;</span>
+#include <span class="s">&quot;hafen_lib.hpp&quot;</span>
+
+<span class="k">namespace</span> {
+
+<span class="k">struct</span> Voice {
+    hf::Osc saw, sub;
+    hf::Adsr envelope;
+    hf::Ladder filter;
+    <span class="k">int</span> noteId = -<span class="n">1</span>, channel = <span class="n">0</span>, key = -<span class="n">1</span>;
+    <span class="k">float</span> hz = <span class="n">440</span>, velocity = <span class="n">0</span>;
+    <span class="k">unsigned</span> age = <span class="n">0</span>;
+};
+
+std::array&lt;Voice, <span class="n">8</span>&gt; voices;
+hf::Chorus chorus;
+<span class="k">unsigned</span> notes;
+<span class="k">float</span> cutoff = <span class="n">900</span>, resonance = <span class="n">0.35f</span>, sweep = <span class="n">0.55f</span>, level = <span class="n">0.25f</span>;
+<span class="k">float</span> attack = <span class="n">0.008f</span>, decay = <span class="n">0.5f</span>, sustain = <span class="n">0.6f</span>, release = <span class="n">0.5f</span>;
+<span class="k">float</span> output[<span class="n">2</span>][HAFEN_MAX_FRAMES];
+
+<span class="c">// -1 in a note off means &quot;any&quot;.</span>
+<span class="k">bool</span> <span class="f">matches</span>(<span class="k">int</span> wanted, <span class="k">int</span> actual) { <span class="k">return</span> wanted == -<span class="n">1</span> || wanted == actual; }
+
+} <span class="c">// namespace</span>
+
+<span class="k">void</span> <span class="f">hafen_reset</span>()
+{
+    <span class="k">for</span> (<span class="k">auto</span>&amp; v : voices) {
+        v.envelope.<span class="f">clear</span>();
+        v.filter.<span class="f">clear</span>();
+        v.key = -<span class="n">1</span>;
+    }
+    chorus.<span class="f">clear</span>();
+}
+
+<span class="k">void</span> <span class="f">hafen_prepare</span>(<span class="k">float</span> sampleRate)
+{
+    <span class="f">hafen_run_constructors</span>();
+    <span class="k">for</span> (<span class="k">auto</span>&amp; v : voices) {
+        v.saw.<span class="f">init</span>(sampleRate);
+        v.sub.<span class="f">init</span>(sampleRate);
+        v.envelope.<span class="f">init</span>(sampleRate);
+        v.filter.<span class="f">init</span>(sampleRate);
+    }
+    chorus.<span class="f">init</span>(sampleRate);
+    <span class="f">hafen_reset</span>();
+}
+
+<span class="k">float</span>* <span class="f">hafen_output</span>(<span class="k">int</span>, <span class="k">int</span> channel) { <span class="k">return</span> output[channel]; }
+
+<span class="k">void</span> <span class="f">hafen_set_param</span>(<span class="k">int</span> id, <span class="k">float</span> value)
+{
+    <span class="k">if</span> (id == <span class="n">0</span>) cutoff = value;
+    <span class="k">if</span> (id == <span class="n">1</span>) resonance = value / <span class="n">100</span> * <span class="n">0.95f</span>;
+    <span class="k">if</span> (id == <span class="n">2</span>) sweep = value / <span class="n">100</span>;
+    <span class="k">if</span> (id == <span class="n">3</span>) attack = value / <span class="n">1000</span>;
+    <span class="k">if</span> (id == <span class="n">4</span>) decay = value / <span class="n">1000</span>;
+    <span class="k">if</span> (id == <span class="n">5</span>) sustain = value / <span class="n">100</span>;
+    <span class="k">if</span> (id == <span class="n">6</span>) release = value / <span class="n">1000</span>;
+    <span class="k">if</span> (id == <span class="n">7</span>) chorus.<span class="f">set</span>(<span class="n">18</span>, <span class="n">0.6f</span>, <span class="n">0.08f</span>, value / <span class="n">200</span>);
+    <span class="k">if</span> (id == <span class="n">8</span>) level = <span class="f">hf_db</span>(value);
+    <span class="k">for</span> (<span class="k">auto</span>&amp; v : voices)
+        v.envelope.<span class="f">set</span>(attack, decay, sustain, release);
+}
+
+<span class="k">void</span> <span class="f">hafen_note_on</span>(<span class="k">int</span> noteId, <span class="k">int</span> channel, <span class="k">int</span> key, <span class="k">float</span> velocity)
+{
+    Voice* voice = &amp;voices[<span class="n">0</span>];
+    <span class="k">for</span> (<span class="k">auto</span>&amp; v : voices) { <span class="c">// a silent voice, or else the oldest</span>
+        <span class="k">if</span> (!v.envelope.<span class="f">active</span>()) { voice = &amp;v; <span class="k">break</span>; }
+        <span class="k">if</span> (v.age &lt; voice-&gt;age) voice = &amp;v;
+    }
+    voice-&gt;noteId = noteId;
+    voice-&gt;channel = channel;
+    voice-&gt;key = key;
+    voice-&gt;velocity = velocity;
+    voice-&gt;hz = <span class="f">hf_note_hz</span>(static_cast&lt;<span class="k">float</span>&gt;(key));
+    voice-&gt;age = ++notes;
+    voice-&gt;envelope.<span class="f">on</span>();
+}
+
+<span class="k">void</span> <span class="f">hafen_note_off</span>(<span class="k">int</span> noteId, <span class="k">int</span> channel, <span class="k">int</span> key, <span class="k">float</span>)
+{
+    <span class="k">for</span> (<span class="k">auto</span>&amp; v : voices)
+        <span class="k">if</span> (v.key &gt;= <span class="n">0</span> &amp;&amp; <span class="f">matches</span>(noteId, v.noteId) &amp;&amp; <span class="f">matches</span>(channel, v.channel) &amp;&amp; <span class="f">matches</span>(key, v.key)) {
+            v.envelope.<span class="f">off</span>();
+            v.key = -<span class="n">1</span>;
+        }
+}
+
+<span class="k">int</span> <span class="f">hafen_tail</span>() { <span class="k">return</span> <span class="n">4</span> * <span class="n">48000</span>; }
+
+<span class="k">void</span> <span class="f">hafen_process</span>(<span class="k">int</span> frames)
+{
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; frames; ++i)
+        output[<span class="n">0</span>][i] = <span class="n">0</span>;
+
+    <span class="k">for</span> (<span class="k">auto</span>&amp; v : voices) {
+        <span class="k">if</span> (!v.envelope.<span class="f">active</span>())
+            <span class="k">continue</span>;
+        v.saw.<span class="f">freq</span>(v.hz);
+        v.sub.<span class="f">freq</span>(v.hz / <span class="n">2</span>);
+        <span class="k">for</span> (<span class="k">int</span> at = <span class="n">0</span>; at &lt; frames; at += <span class="n">32</span>) { <span class="c">// the filter is set every 32 samples</span>
+            <span class="k">const</span> <span class="k">int</span> <span class="k">end</span> = at + <span class="n">32</span> &lt; frames ? at + <span class="n">32</span> : frames;
+            <span class="k">float</span> e = v.envelope.<span class="f">tick</span>();
+            v.filter.<span class="f">set</span>(cutoff * (<span class="n">1</span> + <span class="n">8</span> * sweep * e * e), resonance, <span class="n">1.2f</span>);
+            <span class="k">for</span> (<span class="k">int</span> i = at; i &lt; <span class="k">end</span>; ++i) {
+                <span class="k">if</span> (i &gt; at)
+                    e = v.envelope.<span class="f">tick</span>();
+                <span class="k">const</span> <span class="k">float</span> x = <span class="n">0.6f</span> * v.saw.<span class="f">saw</span>() + <span class="n">0.4f</span> * v.sub.<span class="f">square</span>();
+                output[<span class="n">0</span>][i] += v.filter.<span class="f">tick</span>(x) * e * v.velocity;
+            }
+        }
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; frames; ++i) {
+        <span class="k">const</span> <span class="k">float</span> x = output[<span class="n">0</span>][i] * level;
+        output[<span class="n">0</span>][i] = chorus.<span class="f">tick</span>(x);
+        output[<span class="n">1</span>][i] = chorus.right;
+    }
+}</code></pre></div>
+    </section>
+
+    <section id="notes">
+      <h2><span class="num">4</span>Notes and voices</h2>
+      <p><code>hafen_note_on</code> receives a MIDI key from 0 to 127 and a velocity from 0 to 1. The synth has
+        eight voices; a new note takes a silent one, or else the oldest, which is called <i>voice stealing</i>.</p>
+      <p><code>hafen_note_off</code> may name a note by id, channel or key, and <code>-1</code> means “any”. The
+        host splits its audio blocks, so a note starts on exactly its own sample.</p>
+      <p><code>hafen_tail</code> tells the DAW how long the sound rings after the last note, so that it does not cut
+        off the release when it renders.</p>
+    </section>
+
+    <section id="envelope">
+      <h2><span class="num">5</span>Envelope and filter</h2>
+      <p>An envelope shapes each note over time. Here the same envelope sets the loudness and, squared, opens the
+        filter: that is <b>Sweep</b>.</p>
+      <div class="diagram"><svg viewBox="0 0 1000 240" role="img" aria-label="An envelope: attack, decay, sustain while the key is held, then release."><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4f6b99"/></marker><marker id="as" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4cc9f0"/></marker><marker id="al" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffb454"/></marker><marker id="at" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6ee7d8"/></marker></defs><line class="wire" x1="40" x2="970" y1="200" y2="200"/><path fill="rgba(76,201,240,.14)" stroke="#4cc9f0" stroke-width="2.5" d="M60 200 L 180 40 C 230 100, 270 110, 340 110 L 640 110 C 690 170, 760 195, 880 200 Z"/><text class="" x="120" y="225" text-anchor="middle">Attack</text><text class="" x="260" y="225" text-anchor="middle">Decay</text><text class="" x="490" y="225" text-anchor="middle">Sustain</text><text class="" x="760" y="225" text-anchor="middle">Release</text><line x1="60" x2="60" y1="24" y2="200" stroke="#ffb454" stroke-dasharray="4 5"/><text class="sub" x="60" y="18" text-anchor="middle">key down</text><line x1="640" x2="640" y1="24" y2="200" stroke="#ffb454" stroke-dasharray="4 5"/><text class="sub" x="640" y="18" text-anchor="middle">key up</text></svg></div>
+      <p>Working out filter coefficients takes a few functions like <code>tanh</code>. Doing it for every sample
+        would be wasted work, so the filter is set every 32 samples, while the envelope still moves on every one.</p>
+    </section>
+
+    <section id="window">
+      <h2><span class="num">6</span>The window</h2>
+      <p>The XY pad moves cutoff and resonance together, <code>&lt;h-adsr&gt;</code> draws the envelope with points
+        to drag, and <code>&lt;h-keyboard&gt;</code> plays the synth.</p>
+      <div class="code "><div class="name"><span>plugins/lantern/ui/index.html</span><button class="copy" type="button">Copy</button></div><pre><code>&lt;!DOCTYPE html&gt;
+&lt;meta charset=<span class="s">&quot;utf-8&quot;</span>&gt;
+&lt;link rel=<span class="s">&quot;stylesheet&quot;</span> href=<span class="s">&quot;kit.css&quot;</span>&gt;
+&lt;link rel=<span class="s">&quot;stylesheet&quot;</span> href=<span class="s">&quot;themes.css&quot;</span>&gt;
+&lt;script src=<span class="s">&quot;hafen.js&quot;</span>&gt;&lt;/script&gt;
+&lt;script src=<span class="s">&quot;kit.js&quot;</span>&gt;&lt;/script&gt;
+&lt;style&gt;
+  :root { --accent: #ffb454; --bg: #111522; --panel: #181d2e; --panel-2: #222940; --track: #0b0e18; }
+  h-name { color: #ffd9a0; }
+&lt;/style&gt;
+&lt;body&gt;
+  &lt;header&gt;&lt;h-name&gt;&lt;/h-name&gt;&lt;h-meter&gt;&lt;/h-meter&gt;&lt;h-presets&gt;&lt;/h-presets&gt;&lt;/header&gt;
+  &lt;h-row&gt;
+    &lt;h-panel name=<span class="s">&quot;Filter&quot;</span>&gt;
+      &lt;h-knob param=<span class="s">&quot;Cutoff&quot;</span>&gt;&lt;/h-knob&gt;
+      &lt;h-knob param=<span class="s">&quot;Resonance&quot;</span>&gt;&lt;/h-knob&gt;
+      &lt;h-knob param=<span class="s">&quot;Sweep&quot;</span>&gt;&lt;/h-knob&gt;
+      &lt;h-xy x=<span class="s">&quot;Cutoff&quot;</span> y=<span class="s">&quot;Resonance&quot;</span>&gt;&lt;/h-xy&gt;
+    &lt;/h-panel&gt;
+    &lt;h-panel name=<span class="s">&quot;Envelope&quot;</span>&gt;
+      &lt;h-adsr attack=<span class="s">&quot;Attack&quot;</span> decay=<span class="s">&quot;Decay&quot;</span> sustain=<span class="s">&quot;Sustain&quot;</span> release=<span class="s">&quot;Release&quot;</span>&gt;&lt;/h-adsr&gt;
+    &lt;/h-panel&gt;
+    &lt;h-panel name=<span class="s">&quot;Out&quot;</span>&gt;
+      &lt;h-knob param=<span class="s">&quot;Chorus&quot;</span>&gt;&lt;/h-knob&gt;
+      &lt;h-knob param=<span class="s">&quot;Level&quot;</span>&gt;&lt;/h-knob&gt;
+    &lt;/h-panel&gt;
+  &lt;/h-row&gt;
+  &lt;h-keyboard octaves=<span class="s">&quot;3&quot;</span> start=<span class="s">&quot;36&quot;</span>&gt;&lt;/h-keyboard&gt;
+&lt;/body&gt;</code></pre></div>
+    </section>
+
+    <section id="more">
+      <h2><span class="num">7</span>Make it yours</h2>
+      <p>Some things to try, each a few lines:</p>
+      <ul>
+        <li>Detune a second saw by a few cents: <code>v.saw2.freq(v.hz * 1.004f)</code>.</li>
+        <li>Put an echo after the chorus with <code>hf::Echo</code>.</li>
+        <li>Export <code>hafen_midi</code> and use pitch bend to move <code>v.hz</code>.</li>
+        <li>Pick a colour scheme: <code>&lt;link rel="stylesheet" href="themes.css"&gt;</code> and
+          <code>&lt;body class="bauhaus"&gt;</code>. See the <a href="reference.html#themes">schemes</a>.</li>
+      </ul>
+      <p>Then run <code>./hafen check lantern</code>: it plays a note and tells you if anything went silent or broke.</p>
+      <div class="pager"><a class="btn" href="tutorial-tremolo.html">← A tremolo</a><a class="btn primary" href="tutorial-reverb.html">Next: a reverb →</a></div>
+    </section>
+  </article>
+</div>
+
+</main>
+<footer><div class="wrap">
+<div>Klanghafen is open source under the <a href="https://github.com/k1ln/Klanghafen/blob/main/LICENSE.md">MIT license</a>.<br>
+<span class="muted">VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units is a trademark of
+Apple Inc. AAX and Pro Tools are trademarks of Avid Technology, Inc.</span></div>
+<div><a href="https://github.com/k1ln/Klanghafen">Source</a><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/guide.md">Guide</a><a href="https://github.com/k1ln/Klanghafen/blob/main/docs/status.md">Status</a></div>
+</div></footer>
+<script src="site/site.js"></script>
+<script src="site/player.js" defer></script>
+</body>
+</html>

@@ -6,6 +6,8 @@
 
 Audio effects and instruments in nine languages, windows in plain HTML, and hot reload.
 
+**[Website and tutorials](https://k1ln.github.io/Klanghafen/)**: play the example plugins in your browser.
+
 [![build](https://github.com/k1ln/Klanghafen/actions/workflows/build.yml/badge.svg)](https://github.com/k1ln/Klanghafen/actions/workflows/build.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-5cc8ff.svg)](LICENSE.md)
 
