@@ -60,6 +60,32 @@ std::string secret()
     return out;
 }
 
+// Frames inside the page get no WebRTC. A sandboxed frame with a content policy could otherwise
+// still send what it likes over it, past the policy.
+void noWebRtcInFrames(choc::ui::WebView& view)
+{
+    static constexpr const char* script = "if (window !== window.top) { delete window.RTCPeerConnection; "
+                                          "delete window.webkitRTCPeerConnection; }";
+#if CHOC_APPLE // CHOC's own init scripts are for the top frame only here and on Linux
+    using choc::objc::call;
+    const id web = static_cast<id>(view.getViewHandle());
+    const id controller = call<id>(call<id>(web, "configuration"), "userContentController");
+    const id added = call<id>(choc::objc::callClass<id>("WKUserScript", "alloc"),
+        "initWithSource:injectionTime:forMainFrameOnly:", choc::objc::getNSString(script),
+        static_cast<long>(0) /* at document start */, static_cast<BOOL>(0));
+    call<void>(controller, "addUserScript:", added);
+    call<void>(added, "release");
+#elif CHOC_LINUX
+    WebKitUserScript* added = webkit_user_script_new(script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
+    webkit_user_content_manager_add_script(
+        webkit_web_view_get_user_content_manager(WEBKIT_WEB_VIEW(view.getViewHandle())), added);
+    webkit_user_script_unref(added);
+#else
+    view.addInitScript(script);
+#endif
+}
+
 class Native final : public Editor {
 public:
     explicit Native(Callbacks callbacks)
@@ -86,6 +112,7 @@ public:
             // WebView2 runs these scripts in frames too, so the secret is for the top one only.
             view.addInitScript("if (window === window.top) { const send = window.hafenCall; "
                                "window.hafenCall = (...args) => send('" + key + "', ...args); }");
+            noWebRtcInFrames(view);
             view.navigate({});
         };
         view_ = std::make_unique<choc::ui::WebView>(options);
