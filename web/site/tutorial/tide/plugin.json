@@ -1,0 +1,22 @@
+{
+  "name": "Tide",
+  "id": "com.example.tide",
+  "file": "Tide",
+  "au_code": "Tide",
+  "type": "effect",
+  "language": "c",
+  "source": "gain.c",
+  "inputs": [{ "name": "Input", "channels": 2 }],
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "window": [460, 260],
+  "params": [
+    { "id": 0, "name": "Rate", "min": 0.5, "max": 15, "default": 5, "unit": "Hz" },
+    { "id": 1, "name": "Depth", "min": 0, "max": 100, "default": 60, "unit": "%" },
+    { "id": 2, "name": "Shape", "labels": ["Sine", "Square"] }
+  ],
+  "presets": [
+    { "name": "Slow Swell", "values": { "Rate": 1.2, "Depth": 80 } },
+    { "name": "Old Amp", "values": { "Rate": 6, "Depth": 55 } },
+    { "name": "Chopper", "values": { "Rate": 8, "Depth": 100, "Shape": "Square" } }
+  ]
+}

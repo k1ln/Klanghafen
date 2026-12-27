@@ -1,0 +1,27 @@
+{
+  "name": "Lantern",
+  "id": "com.example.lantern",
+  "file": "Lantern",
+  "au_code": "Lant",
+  "type": "instrument",
+  "language": "cpp",
+  "source": "synth.cpp",
+  "outputs": [{ "name": "Output", "channels": 2 }],
+  "window": [620, 420],
+  "params": [
+    { "id": 0, "name": "Cutoff", "min": 60, "max": 12000, "default": 900, "unit": "Hz" },
+    { "id": 1, "name": "Resonance", "min": 0, "max": 100, "default": 35, "unit": "%" },
+    { "id": 2, "name": "Sweep", "min": 0, "max": 100, "default": 55, "unit": "%" },
+    { "id": 3, "name": "Attack", "min": 1, "max": 2000, "default": 8, "unit": "ms" },
+    { "id": 4, "name": "Decay", "min": 5, "max": 4000, "default": 500, "unit": "ms" },
+    { "id": 5, "name": "Sustain", "min": 0, "max": 100, "default": 60, "unit": "%" },
+    { "id": 6, "name": "Release", "min": 5, "max": 4000, "default": 500, "unit": "ms" },
+    { "id": 7, "name": "Chorus", "min": 0, "max": 100, "default": 45, "unit": "%" },
+    { "id": 8, "name": "Level", "min": -36, "max": 6, "default": -12, "unit": "dB" }
+  ],
+  "presets": [
+    { "name": "Harbour Pad", "values": { "Cutoff": 700, "Attack": 600, "Decay": 2000, "Sustain": 80, "Release": 1800, "Chorus": 80 } },
+    { "name": "Pluck", "values": { "Cutoff": 300, "Sweep": 80, "Attack": 1, "Decay": 220, "Sustain": 0, "Release": 220 } },
+    { "name": "Acid", "values": { "Cutoff": 400, "Resonance": 85, "Sweep": 70, "Decay": 180, "Sustain": 20, "Release": 60, "Chorus": 0 } }
+  ]
+}

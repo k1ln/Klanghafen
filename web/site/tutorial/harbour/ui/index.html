@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="themes.css">
+<script src="hafen.js"></script>
+<script src="kit.js"></script>
+<style>
+  :root { --accent: #6ee7d8; --bg: #0b1622; --panel: #122233; --panel-2: #1b3048; --track: #07101a; }
+  canvas { width: 100%; height: 150px; border-radius: 8px; background: var(--track); display: block; }
+</style>
+<body>
+  <header><h-name></h-name><h-meter></h-meter><h-presets></h-presets></header>
+
+  <!-- One buoy per delay line of the reverb, as bright as its echoes are loud. -->
+  <canvas id="sea" width="1000" height="300"></canvas>
+
+  <h-panel name="Reverb">
+    <h-knob param="Decay" log></h-knob>
+    <h-knob param="Damping"></h-knob>
+    <h-knob param="Predelay" label="Pre-delay"></h-knob>
+    <h-knob param="Mix"></h-knob>
+  </h-panel>
+
+  <script>
+    const canvas = document.getElementById('sea'), g = canvas.getContext('2d');
+    const glow = new Array(8).fill(0);
+    let lines = new Array(8).fill(0), time = 0;
+    hafen.onDisplay(values => { lines = values.slice(0, 8); });
+
+    function draw() {
+      time += 0.02;
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < 8; i++) {
+        // Loud lines light up at once and fade slowly.
+        glow[i] = Math.max(Math.min(Math.sqrt(lines[i]) * 2.2, 1), glow[i] * 0.93);
+        const x = 70 + i * 123, y = 165 + Math.sin(time * 2 + i) * 14;
+        const light = g.createRadialGradient(x, y, 0, x, y, 40 + glow[i] * 90);
+        light.addColorStop(0, `rgba(110, 231, 216, ${0.15 + glow[i] * 0.75})`);
+        light.addColorStop(1, 'rgba(110, 231, 216, 0)');
+        g.fillStyle = light;
+        g.fillRect(x - 140, y - 140, 280, 280);
+        g.fillStyle = `rgba(230, 255, 250, ${0.35 + glow[i] * 0.65})`;
+        g.beginPath();
+        g.arc(x, y, 9 + glow[i] * 8, 0, 7);
+        g.fill();
+      }
+      g.strokeStyle = 'rgba(110, 231, 216, .25)';
+      g.lineWidth = 3;
+      g.beginPath();
+      for (let x = 0; x <= canvas.width; x += 10)
+        g.lineTo(x, 225 + Math.sin(x * 0.02 + time * 2) * 7);
+      g.stroke();
+      requestAnimationFrame(draw);
+    }
+    draw();
+  </script>
+</body>
