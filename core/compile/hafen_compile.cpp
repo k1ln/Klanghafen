@@ -310,7 +310,8 @@ bool run(const Job& job, std::vector<std::string> command, const fs::path& in, b
 // first time, which takes minutes on a small server.
 std::vector<std::string> zig_flags(const Job& job, const char* driver)
 {
-    return { text(tool(job, "zig/zig")), driver, "-target", "wasm32-wasi", "-O3", "-mexec-model=reactor" };
+    return { text(tool(job, "zig/zig")), driver, "-target", "wasm32-wasi", "-O3", "-msimd128",
+        "-mexec-model=reactor" };
 }
 
 // Compiles each file, all of them, so that every file's errors are told.
@@ -370,6 +371,7 @@ bool zig(const Job& job)
 {
     return RUN(job,
         (std::vector<std::string> { text(tool(job, "zig/zig")), "build-exe", "-target", "wasm32-freestanding",
+            "-mcpu=generic+simd128",
             "-fno-entry", "-rdynamic", "-O", "ReleaseFast", "-fstrip", "-femit-bin=" + text(job.work / "out.wasm"),
             "--dep", "hafen", "-Mroot=" + entry(job.source, ".zig"),
             "-Mhafen=" + text(job.pack / "lib/zig/hafen.zig") }),
@@ -379,7 +381,8 @@ bool zig(const Job& job)
 bool rust(const Job& job)
 {
     const std::vector<std::string> common { text(tool(job, "rust/bin/rustc")), "--edition", "2021", "--target",
-        "wasm32-unknown-unknown", "-C", "opt-level=3", "-C", "panic=abort", "--color", "never" };
+        "wasm32-unknown-unknown", "-C", "opt-level=3", "-C", "panic=abort", "-C", "target-feature=+simd128",
+        "--color", "never" };
     auto library = common;
     library.insert(library.end(), { "--crate-type", "rlib", "--crate-name", "hafen_dsp", "-A", "warnings", "-o",
         text(job.work / "libhafen_dsp.rlib"), text(job.pack / "lib/rust/src/lib.rs") });
@@ -396,7 +399,8 @@ bool rust(const Job& job)
 bool d(const Job& job)
 {
     const fs::path object = job.work / "plugin.o";
-    std::vector<std::string> compile { text(tool(job, "ldc/bin/ldc2")), "-mtriple=wasm32-wasi", "-betterC", "-O3",
+    std::vector<std::string> compile { text(tool(job, "ldc/bin/ldc2")), "-mtriple=wasm32-wasi",
+        "-mattr=+simd128", "-betterC", "-O3",
         "-release", "-checkaction=halt", "-c", "-I=" + text(job.pack / "lib/d"), "-of=" + text(object) };
     for (const auto& f : sources(job.source, ".d"))
         compile.push_back(f);

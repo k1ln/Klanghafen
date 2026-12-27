@@ -65,6 +65,7 @@ Do not run `hafen dev` or `edit` to test: they run until stopped.
 | docs/ | guide.md for users, status.md, formats.md |
 | core/test/ | plugin_test.cpp: a small CLAP host; wclap_test.mjs: a small WebCLAP host; lv2_test.cpp and lv2_ui_test.cpp: LV2 hosts; template_test.cpp: the starters; dsp, reload, window |
 | docs/formats.md | What VST3 and Audio Unit cannot do here |
+| docs/simd.md | SIMD is on in every language. Read it before writing a reverb: four delay lines at a time |
 | cmake/Dsp.cmake | Every folder with a plugin.json: build the .wasm and the plugin |
 | cmake/Plugin.cmake | hafen_add_plugin(): one .wasm into every format |
 | cmake/Sdks.cmake | Pinned CLAP, VST3, AudioUnit SDKs and clap-wrapper, with three one-line fixes to it |

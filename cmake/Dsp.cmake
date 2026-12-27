@@ -6,7 +6,8 @@
 set(exe ${CMAKE_EXECUTABLE_SUFFIX})
 set(HAFEN_ZIG ${HAFEN_TOOLS}/zig/zig${exe})
 # Small wasm stack: the default (16 MB) would be allocated by every plugin instance.
-set(HAFEN_WASM_CC_FLAGS -target wasm32-wasi -O3 -mexec-model=reactor -Wl,-z,stack-size=65536)
+# SIMD (-msimd128 and its like in every language.cmake, and core/compile/): docs/simd.md.
+set(HAFEN_WASM_CC_FLAGS -target wasm32-wasi -O3 -msimd128 -mexec-model=reactor -Wl,-z,stack-size=65536)
 set(HAFEN_WASM_FLAGS ${HAFEN_WASM_CC_FLAGS} -s -Wl,--no-entry -I ${HAFEN_ROOT}/core)
 
 add_custom_target(bench)
@@ -168,7 +169,7 @@ if(NOT HAFEN_PLUGINS AND HAFEN_NODE)
     endforeach()
 endif()
 
-# Test-only modules: a heavier CPU kernel, the C gain with SIMD on, and a broken one.
+# Test-only modules: a heavier CPU kernel, a second build of the C gain, and a broken one.
 set(_test ${HAFEN_ROOT}/core/test)
 set(_gain ${HAFEN_ROOT}/languages/c/gain/gain.c)
 set(DSP_WASM ${CMAKE_BINARY_DIR}/dsp/filter.wasm)
@@ -179,7 +180,7 @@ hafen_dsp(trap SOURCES ${_test}/trap.c TRAP
     COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -o ${DSP_WASM} ${_test}/trap.c)
 set(DSP_WASM ${CMAKE_BINARY_DIR}/dsp/simd.wasm)
 hafen_dsp(simd SOURCES ${_gain}
-    COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -msimd128 -o ${DSP_WASM} ${_gain})
+    COMMAND ${HAFEN_ZIG} cc ${HAFEN_WASM_FLAGS} -o ${DSP_WASM} ${_gain})
 
 # Hot reload: swaps modules under a running watcher.
 add_executable(reload_test ${HAFEN_ROOT}/core/test/reload_test.cpp)
